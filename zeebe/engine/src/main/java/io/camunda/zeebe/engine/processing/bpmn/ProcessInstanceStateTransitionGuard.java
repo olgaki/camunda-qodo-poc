@@ -229,6 +229,7 @@ public final class ProcessInstanceStateTransitionGuard {
     }
   }
 
+<<<<<<< HEAD
   private Either<String, ?> canActivateDrainingDefinition(final BpmnElementContext context) {
     // An existing instance in ELEMENT_ACTIVATING is retried after an incident resolution. Draining
     // only blocks new instances; rejecting the retry would leave the instance stuck.
@@ -245,6 +246,36 @@ public final class ProcessInstanceStateTransitionGuard {
                 Either.left(
                     String.format(
                         ProcessInstanceCreationHelper.ERROR_MESSAGE_PROCESS_IS_DRAINING,
+=======
+  /**
+   * A delete or suspend can be processed between an accepted creation and the activation of its
+   * process. Resolving an incident raised while the process was activating retries the activation
+   * of an existing instance, which must still be possible.
+   *
+   * <p>A draining version is accepted: every creation path rejects new instances of a draining
+   * version, so only an instance accepted before the drain started gets here. Its caller already
+   * got the instance's key, and the drain ends once the instance ends. See
+   * https://github.com/camunda/camunda/issues/70761
+   *
+   * <p>A suspended version is still rejected. Rejecting the activation sends no response: the
+   * caller of a plain creation already got the new instance's key, and the caller of a creation
+   * with result waits until its request times out.
+   */
+  private Either<String, ?> canActivateDefinition(final BpmnElementContext context) {
+    if (context.getBpmnElementType() != BpmnElementType.PROCESS || isElementActivating(context)) {
+      return Either.right(null);
+    }
+    final long processDefinitionKey = context.getProcessDefinitionKey();
+    if (!stateBehavior.isSuspended(processDefinitionKey)) {
+      return Either.right(null);
+    }
+    return stateBehavior
+        .getProcess(processDefinitionKey, context.getTenantId())
+        .<Either<String, ?>>map(
+            process ->
+                Either.left(
+                    ProcessInstanceCreationHelper.ERROR_MESSAGE_PROCESS_IS_SUSPENDED.formatted(
+>>>>>>> f464278e (fix: run an accepted instance whose definition started draining)
                         BufferUtil.bufferAsString(process.getBpmnProcessId()),
                         process.getVersion(),
                         process.getKey())))
