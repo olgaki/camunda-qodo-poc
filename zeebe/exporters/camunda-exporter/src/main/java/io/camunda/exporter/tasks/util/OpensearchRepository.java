@@ -90,6 +90,72 @@ public class OpensearchRepository implements AutoCloseable {
     }
   }
 
+<<<<<<< HEAD
+=======
+  protected static <T> Query toQuery(final FilterByKeysQuery<T> filterByKeys) {
+    if (filterByKeys.isEmpty()) {
+      // without the key clause the query would match every document passing the other filters
+      throw new IllegalArgumentException(
+          "Expected filter to have at least one key to match, but got %s".formatted(filterByKeys));
+    }
+    final Map<String, List<T>> keysByField = filterByKeys.keysByField();
+    final Map<String, String> inclusionFilters = filterByKeys.inclusionFilters();
+    final Map<String, String> exclusionFilters = filterByKeys.exclusionFilters();
+    final var boolBuilder = QueryBuilders.bool();
+
+    // Match any keys
+    if (!keysByField.isEmpty()) {
+      final var keysBoolBuilder = QueryBuilders.bool();
+      for (final var entry : keysByField.entrySet()) {
+        keysBoolBuilder.should(buildIdTermsQuery(entry.getKey(), entry.getValue()).toQuery());
+      }
+      keysBoolBuilder.minimumShouldMatch("1");
+      boolBuilder.filter(keysBoolBuilder.build().toQuery());
+    }
+
+    // Match all additional inclusion filters
+    for (final var filter : inclusionFilters.entrySet()) {
+      boolBuilder.filter(
+          f -> f.term(t -> t.field(filter.getKey()).value(FieldValue.of(filter.getValue()))));
+    }
+
+    // Exclude all docs matching exclusion filters
+    for (final var filter : exclusionFilters.entrySet()) {
+      boolBuilder.mustNot(
+          f -> f.term(t -> t.field(filter.getKey()).value(FieldValue.of(filter.getValue()))));
+    }
+
+    // Exclude all docs matching any of the excluded keys
+    for (final var entry : filterByKeys.excludedKeysByField().entrySet()) {
+      boolBuilder.mustNot(buildIdTermsQuery(entry.getKey(), entry.getValue()).toQuery());
+    }
+
+    return boolBuilder.build().toQuery();
+  }
+
+  private static <T> TermsQuery buildIdTermsQuery(
+      final String idFieldName, final List<T> idValues) {
+    return QueryBuilders.terms()
+        .field(idFieldName)
+        .terms(
+            terms -> terms.value(idValues.stream().map(OpensearchRepository::fieldValue).toList()))
+        .build();
+  }
+
+  private static FieldValue fieldValue(final Object value) {
+    // OS client does not have a generic FieldValue.of(Object)
+    // so we'll do some basic translation here
+    if (value instanceof final String s) {
+      return FieldValue.of(s);
+    } else if (value instanceof final Long l) {
+      return FieldValue.of(l);
+    } else if (value instanceof final Integer i) {
+      return FieldValue.of(i);
+    }
+    throw new IllegalArgumentException("Unsupported type: " + value.getClass() + " " + value);
+  }
+
+>>>>>>> 00366df3 (feat: support excluding a list of keys in archive and delete filters)
   private <T> CompletionStage<T> clearScrollOnComplete(
       final String scrollId, final CompletionStage<T> scrollOperation) {
     return scrollOperation
