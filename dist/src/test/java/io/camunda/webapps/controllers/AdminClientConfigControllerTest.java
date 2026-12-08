@@ -573,7 +573,15 @@ public class AdminClientConfigControllerTest {
 
     // then
     final var expectedKeys =
-        AuthorizationResourceType.getUserProvidedResourceTypes().stream()
+        io
+            .camunda
+            .zeebe
+            .protocol
+            .record
+            .value
+            .AuthorizationResourceType
+            .getUserProvidedResourceTypes()
+            .stream()
             .map(Enum::name)
             .collect(Collectors.toSet());
     assertThat(resourcePermissions.keySet()).containsExactlyInAnyOrderElementsOf(expectedKeys);
@@ -601,7 +609,10 @@ public class AdminClientConfigControllerTest {
     final var resourcePermissions = extractResourcePermissions(extractConfigFromResponse(response));
 
     // then
-    for (final var resourceType : AuthorizationResourceType.getUserProvidedResourceTypes()) {
+    // the key set is checked against the protocol's user-provided types in another test
+    assertThat(resourcePermissions).isNotEmpty();
+    for (final var resourceTypeName : resourcePermissions.keySet()) {
+      final var resourceType = AuthorizationResourceType.valueOf(resourceTypeName);
       final var expectedPermissions =
           resourceType.getSupportedPermissionTypes().stream()
               .map(PermissionType::name)
