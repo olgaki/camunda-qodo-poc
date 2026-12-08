@@ -13,7 +13,9 @@ import io.camunda.security.api.model.config.initialization.ConfiguredAuthorizati
 import io.camunda.security.validation.AuthorizationValidator;
 import io.camunda.zeebe.protocol.impl.record.value.authorization.AuthorizationRecord;
 import io.camunda.zeebe.protocol.record.mapper.AuthzModelMapper;
+import io.camunda.zeebe.protocol.record.value.AuthorizationResourceType;
 import io.camunda.zeebe.util.Either;
+import java.util.ArrayList;
 import java.util.List;
 
 public class AuthorizationConfigurer
@@ -40,7 +42,30 @@ public class AuthorizationConfigurer
       return Either.left(violations);
     }
 
+    final var hubViolations = hubOnlyViolations(auth);
+    if (!hubViolations.isEmpty()) {
+      return Either.left(hubViolations);
+    }
+
     return Either.right(mapToRecord(auth));
+  }
+
+  private static List<String> hubOnlyViolations(final ConfiguredAuthorization auth) {
+    final var violations = new ArrayList<String>();
+    if (AuthzModelMapper.toProtocol(auth.resourceType()).isHubOnly()) {
+      violations.add(
+          "resourceType '%s' is a Hub resource type, which the Orchestration Cluster does not accept"
+              .formatted(auth.resourceType()));
+    }
+    final var hubPermissions = AuthorizationResourceType.getHubOnlyPermissionTypes();
+    for (final var permission : auth.permissions()) {
+      if (hubPermissions.contains(AuthzModelMapper.toProtocol(permission))) {
+        violations.add(
+            "permissionType '%s' is a Hub permission type, which the Orchestration Cluster does not accept"
+                .formatted(permission));
+      }
+    }
+    return violations;
   }
 
   private AuthorizationRecord mapToRecord(final ConfiguredAuthorization auth) {

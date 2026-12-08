@@ -71,6 +71,46 @@ class AuthorizationConfigurerTest {
     assertThat(result.getLeft()).containsExactly("No ownerType provided");
   }
 
+  @Test
+  void shouldRejectHubOnlyResourceType() {
+    // given
+    final var auth =
+        ConfiguredAuthorization.wildcard(
+            AuthorizationOwnerType.USER,
+            "foo",
+            AuthorizationResourceType.WORKSPACE,
+            Set.of(PermissionType.READ));
+
+    // when
+    final var result = new AuthorizationConfigurer(VALIDATOR).configure(auth);
+
+    // then
+    assertThat(result.isLeft()).isTrue();
+    assertThat(result.getLeft())
+        .contains(
+            "resourceType 'WORKSPACE' is a Hub resource type, which the Orchestration Cluster does not accept");
+  }
+
+  @Test
+  void shouldRejectHubOnlyPermissionType() {
+    // given
+    final var auth =
+        ConfiguredAuthorization.wildcard(
+            AuthorizationOwnerType.USER,
+            "foo",
+            AuthorizationResourceType.PROCESS_DEFINITION,
+            Set.of(PermissionType.DEPLOY));
+
+    // when
+    final var result = new AuthorizationConfigurer(VALIDATOR).configure(auth);
+
+    // then
+    assertThat(result.isLeft()).isTrue();
+    assertThat(result.getLeft())
+        .contains(
+            "permissionType 'DEPLOY' is a Hub permission type, which the Orchestration Cluster does not accept");
+  }
+
   @ParameterizedTest(name = "[{index}]: {0}")
   @MethodSource("validAuthorizations")
   void shouldSuccessfullyConfigure(

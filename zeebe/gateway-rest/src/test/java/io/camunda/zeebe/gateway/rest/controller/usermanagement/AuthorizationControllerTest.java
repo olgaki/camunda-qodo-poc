@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.camunda.gateway.mapping.http.validator.AuthorizationRequestValidator;
@@ -122,6 +123,58 @@ public class AuthorizationControllerTest extends RestControllerTest {
         .isBadRequest()
         .expectBody(ProblemDetail.class)
         .isEqualTo(expectedBody);
+  }
+
+  @Test
+  void createAuthorizationShouldRejectHubOnlyResourceType() {
+    // given
+    final var request =
+        """
+            {
+              "ownerType": "USER",
+              "ownerId": "foo",
+              "resourceType": "WORKSPACE",
+              "resourceId": "*",
+              "permissionTypes": ["READ"]
+            }""";
+
+    // when - then
+    webClient
+        .post()
+        .uri("/v2/authorizations")
+        .accept(MediaType.APPLICATION_JSON)
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue(request)
+        .exchange()
+        .expectStatus()
+        .isBadRequest();
+    verifyNoInteractions(authorizationServices);
+  }
+
+  @Test
+  void createAuthorizationShouldRejectHubOnlyPermissionType() {
+    // given
+    final var request =
+        """
+            {
+              "ownerType": "USER",
+              "ownerId": "foo",
+              "resourceType": "PROCESS_DEFINITION",
+              "resourceId": "*",
+              "permissionTypes": ["DEPLOY"]
+            }""";
+
+    // when - then
+    webClient
+        .post()
+        .uri("/v2/authorizations")
+        .accept(MediaType.APPLICATION_JSON)
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue(request)
+        .exchange()
+        .expectStatus()
+        .isBadRequest();
+    verifyNoInteractions(authorizationServices);
   }
 
   @Test
@@ -258,6 +311,58 @@ public class AuthorizationControllerTest extends RestControllerTest {
         .isBadRequest()
         .expectBody(ProblemDetail.class)
         .isEqualTo(expectedBody);
+  }
+
+  @Test
+  void updateAuthorizationShouldRejectHubOnlyResourceType() {
+    // given
+    final var request =
+        """
+            {
+              "ownerType": "USER",
+              "ownerId": "foo",
+              "resourceType": "WORKSPACE",
+              "resourceId": "*",
+              "permissionTypes": ["READ"]
+            }""";
+
+    // when - then
+    webClient
+        .put()
+        .uri("/v2/authorizations/1")
+        .accept(MediaType.APPLICATION_JSON)
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue(request)
+        .exchange()
+        .expectStatus()
+        .isBadRequest();
+    verifyNoInteractions(authorizationServices);
+  }
+
+  @Test
+  void updateAuthorizationShouldRejectHubOnlyPermissionType() {
+    // given
+    final var request =
+        """
+            {
+              "ownerType": "USER",
+              "ownerId": "foo",
+              "resourceType": "PROCESS_DEFINITION",
+              "resourceId": "*",
+              "permissionTypes": ["DEPLOY"]
+            }""";
+
+    // when - then
+    webClient
+        .put()
+        .uri("/v2/authorizations/1")
+        .accept(MediaType.APPLICATION_JSON)
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue(request)
+        .exchange()
+        .expectStatus()
+        .isBadRequest();
+    verifyNoInteractions(authorizationServices);
   }
 
   @Test

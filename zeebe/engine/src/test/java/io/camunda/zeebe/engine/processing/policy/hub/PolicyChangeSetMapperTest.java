@@ -334,8 +334,119 @@ final class PolicyChangeSetMapperTest {
         Arguments.of("resource matcher 'SOMETIMES'", authorizationDelete(unknownMatcher)));
   }
 
+  @Test
+  void shouldIgnoreAuthorizationOnHubOnlyResourceType() {
+    // given
+    final var hub = key("WORKSPACE", "ID", "ws-1");
+    final var oc = key("PROCESS_DEFINITION", "ID", "process-1");
+    final var changeSet =
+        delta(
+            new PolicyUpserts(
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(
+                    new PolicyAuthorization(hub, List.of("READ")),
+                    new PolicyAuthorization(oc, List.of("READ_PROCESS_DEFINITION")))),
+            noDeletions());
+
+    // when
+    final var result = PolicyChangeSetMapper.map(changeSet, 1L, UPDATE_ID);
+
+    // then
+    assertThat(result.isRight()).isTrue();
+    assertThat(result.get().getAuthorizations())
+        .extracting(AuthorizationRecordValue::getResourceType)
+        .containsExactly(AuthorizationResourceType.PROCESS_DEFINITION);
+  }
+
+  @Test
+  void shouldIgnoreAuthorizationDeleteOnHubOnlyResourceType() {
+    // given
+    final var changeSet =
+        delta(
+            noUpserts(),
+            new PolicyDeletions(
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(
+                    key("WORKSPACE", "ID", "ws-1"), key("PROCESS_DEFINITION", "ID", "process-1"))));
+
+    // when
+    final var result = PolicyChangeSetMapper.map(changeSet, 1L, UPDATE_ID);
+
+    // then
+    assertThat(result.isRight()).isTrue();
+    assertThat(result.get().getAuthorizationDeletes())
+        .extracting(PolicyAuthorizationDeleteEntryValue::getResourceType)
+        .containsExactly(AuthorizationResourceType.PROCESS_DEFINITION);
+  }
+
+  @Test
+  void shouldDropHubOnlyPermissionTypes() {
+    // given
+    final var changeSet =
+        authorization(key("PROCESS_DEFINITION", "ID", "p-1"), "READ_PROCESS_DEFINITION", "DEPLOY");
+
+    // when
+    final var result = PolicyChangeSetMapper.map(changeSet, 1L, UPDATE_ID);
+
+    // then
+    assertThat(result.isRight()).isTrue();
+    assertThat(result.get().getAuthorizations())
+        .singleElement()
+        .extracting(AuthorizationRecordValue::getPermissionTypes)
+        .isEqualTo(Set.of(PermissionType.READ_PROCESS_DEFINITION));
+  }
+
+  @Test
+  void shouldIgnoreAuthorizationWithOnlyHubOnlyPermissionTypes() {
+    // given
+    final var changeSet = authorization(key("PROCESS_DEFINITION", "ID", "p-1"), "DEPLOY");
+
+    // when
+    final var result = PolicyChangeSetMapper.map(changeSet, 1L, UPDATE_ID);
+
+    // then
+    assertThat(result.isRight()).isTrue();
+    assertThat(result.get().getAuthorizations()).isEmpty();
+  }
+
+  @Test
+  void shouldMapChangeSetWithOnlyHubOnlyEntries() {
+    // given
+    final var changeSet =
+        delta(
+            new PolicyUpserts(
+                List.of(new PolicyTenant("tenant-1", "Tenant", null)),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(new PolicyAuthorization(key("WORKSPACE", "ID", "ws-1"), List.of("READ")))),
+            noDeletions());
+
+    // when
+    final var result = PolicyChangeSetMapper.map(changeSet, 1L, UPDATE_ID);
+
+    // then
+    assertThat(result.isRight()).isTrue();
+    assertThat(result.get().getAuthorizations()).isEmpty();
+    assertThat(result.get().getTenants()).hasSize(1);
+  }
+
+  private static PolicyAuthorizationKey key(
+      final String resourceType, final String matcher, final String resourceId) {
+    return new PolicyAuthorizationKey("ROLE", "role-1", resourceType, matcher, resourceId, null);
+  }
+
   private static PolicyChangeSetV1 authorization(
-      final PolicyAuthorizationKey key, final String permission) {
+      final PolicyAuthorizationKey key, final String... permissions) {
     return delta(
         new PolicyUpserts(
             List.of(),
@@ -343,7 +454,7 @@ final class PolicyChangeSetMapperTest {
             List.of(),
             List.of(),
             List.of(),
-            List.of(new PolicyAuthorization(key, List.of(permission)))),
+            List.of(new PolicyAuthorization(key, List.of(permissions)))),
         noDeletions());
   }
 
