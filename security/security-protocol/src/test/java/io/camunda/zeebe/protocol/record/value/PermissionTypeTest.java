@@ -7,8 +7,15 @@
  */
 package io.camunda.zeebe.protocol.record.value;
 
+import static io.camunda.zeebe.protocol.record.value.PermissionType.DEPLOY;
+import static io.camunda.zeebe.protocol.record.value.PermissionType.EXECUTE;
+import static io.camunda.zeebe.protocol.record.value.PermissionType.PURGE;
+import static io.camunda.zeebe.protocol.record.value.PermissionType.REQUEST_REVIEW;
+import static io.camunda.zeebe.protocol.record.value.PermissionType.SHARE;
+import static io.camunda.zeebe.protocol.record.value.PermissionType.SUBMIT_REVIEW;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 final class PermissionTypeTest {
@@ -59,5 +66,12 @@ final class PermissionTypeTest {
     // given / when / then
     assertThat(AuthorizationResourceType.PROCESS_DEFINITION.getSupportedPermissionTypes())
         .contains(PermissionType.SUSPEND_PROCESS_DEFINITION);
+  }
+
+  @Test
+  void shouldClassifyReadInvitationAsTheOnlyNewReadPermission() {
+    assertThat(PermissionType.READ_INVITATION.isReadPermission()).isTrue();
+    assertThat(Stream.of(DEPLOY, EXECUTE, PURGE, REQUEST_REVIEW, SHARE, SUBMIT_REVIEW))
+        .noneMatch(PermissionType::isReadPermission);
   }
 }

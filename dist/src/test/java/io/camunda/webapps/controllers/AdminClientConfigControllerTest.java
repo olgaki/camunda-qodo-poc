@@ -578,6 +578,9 @@ public class AdminClientConfigControllerTest {
             .collect(Collectors.toSet());
     assertThat(resourcePermissions.keySet()).containsExactlyInAnyOrderElementsOf(expectedKeys);
     assertThat(resourcePermissions).doesNotContainKey(AuthorizationResourceType.UNSPECIFIED.name());
+    assertThat(resourcePermissions)
+        .doesNotContainKey("WORKSPACE")
+        .doesNotContainKey("ORGANIZATION");
   }
 
   @Test

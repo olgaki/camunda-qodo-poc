@@ -118,4 +118,15 @@ class AuthzModelMapperTest {
           .isEqualTo(value);
     }
   }
+
+  @Test
+  void shouldSupportSamePermissionTypesAsCslForEveryResourceType() {
+    for (final AuthorizationResourceType value : AuthorizationResourceType.values()) {
+      assertThat(
+              AuthzModelMapper.fromProtocolPermissionTypes(
+                  AuthzModelMapper.toProtocol(value).getSupportedPermissionTypes()))
+          .as("supported permission types of %s", value)
+          .containsExactlyInAnyOrderElementsOf(value.getSupportedPermissionTypes());
+    }
+  }
 }

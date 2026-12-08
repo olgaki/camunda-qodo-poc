@@ -8,7 +8,9 @@
 package io.camunda.zeebe.protocol.record.value;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -89,7 +91,102 @@ public enum AuthorizationResourceType {
       PermissionType.READ, PermissionType.UPDATE, PermissionType.CLAIM, PermissionType.COMPLETE),
   SECRET(PermissionType.READ, PermissionType.REVEAL),
   BACKUP(PermissionType.CREATE, PermissionType.READ, PermissionType.DELETE, PermissionType.RESTORE),
-  EXPORTER(PermissionType.PAUSE);
+  EXPORTER(PermissionType.PAUSE),
+
+  // Hub-only types: known so the CSL-to-protocol mapping stays 1:1, but never accepted or stored
+  // by the Orchestration Cluster. See isHubOnly().
+  BUSINESS_VALUE(PermissionType.READ),
+  CATALOG(
+      PermissionType.READ,
+      PermissionType.READ_USAGE_METRIC,
+      PermissionType.CREATE,
+      PermissionType.UPDATE,
+      PermissionType.DELETE),
+  CATALOG_ASSET(PermissionType.READ, PermissionType.UPDATE),
+  CLUSTER(
+      PermissionType.READ,
+      PermissionType.READ_USAGE_METRIC,
+      PermissionType.CREATE,
+      PermissionType.UPDATE,
+      PermissionType.DELETE),
+  COMMENT(PermissionType.CREATE, PermissionType.READ, PermissionType.UPDATE, PermissionType.DELETE),
+  CREDENTIAL(
+      PermissionType.CREATE,
+      PermissionType.READ,
+      PermissionType.UPDATE,
+      PermissionType.DELETE,
+      PermissionType.DEPLOY),
+  ENVIRONMENT(PermissionType.READ, PermissionType.UPDATE, PermissionType.DEPLOY),
+  FILE(
+      PermissionType.CREATE,
+      PermissionType.READ,
+      PermissionType.UPDATE,
+      PermissionType.DELETE,
+      PermissionType.RESTORE,
+      PermissionType.PURGE,
+      PermissionType.DEPLOY,
+      PermissionType.EXECUTE,
+      PermissionType.SHARE),
+  FILE_VERSION(
+      PermissionType.CREATE,
+      PermissionType.READ,
+      PermissionType.UPDATE,
+      PermissionType.DELETE,
+      PermissionType.RESTORE),
+  GIT_SYNC(
+      PermissionType.CREATE, PermissionType.READ, PermissionType.UPDATE, PermissionType.DELETE),
+  ORGANIZATION(PermissionType.READ, PermissionType.UPDATE),
+  PROJECT(
+      PermissionType.CREATE,
+      PermissionType.READ,
+      PermissionType.UPDATE,
+      PermissionType.DELETE,
+      PermissionType.RESTORE,
+      PermissionType.PURGE),
+  PROJECT_SNAPSHOT(
+      PermissionType.CREATE,
+      PermissionType.READ,
+      PermissionType.UPDATE,
+      PermissionType.DELETE,
+      PermissionType.RESTORE,
+      PermissionType.REQUEST_REVIEW,
+      PermissionType.SUBMIT_REVIEW),
+  WORKSPACE(
+      PermissionType.CREATE,
+      PermissionType.READ,
+      PermissionType.UPDATE,
+      PermissionType.DELETE,
+      PermissionType.RESTORE,
+      PermissionType.PURGE),
+  WORKSPACE_MEMBERSHIP(
+      PermissionType.CREATE,
+      PermissionType.READ,
+      PermissionType.READ_INVITATION,
+      PermissionType.UPDATE,
+      PermissionType.DELETE);
+
+  private static final Set<AuthorizationResourceType> HUB_ONLY =
+      Collections.unmodifiableSet(
+          EnumSet.of(
+              BUSINESS_VALUE,
+              CATALOG,
+              CATALOG_ASSET,
+              CLUSTER,
+              COMMENT,
+              CREDENTIAL,
+              ENVIRONMENT,
+              FILE,
+              FILE_VERSION,
+              GIT_SYNC,
+              ORGANIZATION,
+              PROJECT,
+              PROJECT_SNAPSHOT,
+              WORKSPACE,
+              WORKSPACE_MEMBERSHIP));
+
+  // must be declared after HUB_ONLY: computing it calls isHubOnly()
+  private static final Set<PermissionType> HUB_ONLY_PERMISSION_TYPES =
+      computeHubOnlyPermissionTypes();
 
   private final Set<PermissionType> supportedPermissionTypes;
 
@@ -102,14 +199,46 @@ public enum AuthorizationResourceType {
   }
 
   /**
+   * Returns whether this resource type belongs to Hub only. The Orchestration Cluster knows these
+   * types, but never accepts or stores authorizations for them.
+   */
+  public boolean isHubOnly() {
+    return HUB_ONLY.contains(this);
+  }
+
+  /** Returns the resource types that belong to Hub only. */
+  public static Set<AuthorizationResourceType> getHubOnlyResourceTypes() {
+    return HUB_ONLY;
+  }
+
+  /**
+   * Returns the permission types that no user provided resource type supports. These belong to Hub
+   * only.
+   */
+  public static Set<PermissionType> getHubOnlyPermissionTypes() {
+    return HUB_ONLY_PERMISSION_TYPES;
+  }
+
+  private static Set<PermissionType> computeHubOnlyPermissionTypes() {
+    final Set<PermissionType> hubOnly = EnumSet.allOf(PermissionType.class);
+    getUserProvidedResourceTypes()
+        .forEach(type -> hubOnly.removeAll(type.supportedPermissionTypes));
+    return Collections.unmodifiableSet(hubOnly);
+  }
+
+  /**
    * Returns all the resource types that are user provided. This is everything in this enum, except
-   * for UNSPECIFIED. UNSPECIFIED is only used as a default internally. By having this we prevent
-   * accidentally creating a wrong permission because the resource type wasn't set properly.
+   * for UNSPECIFIED and the Hub-only types. UNSPECIFIED is only used as a default internally. By
+   * having this we prevent accidentally creating a wrong permission because the resource type
+   * wasn't set properly. Hub-only types are excluded because the Orchestration Cluster never
+   * accepts them.
    *
    * @return a set of all user provided resource types
    */
   public static Set<AuthorizationResourceType> getUserProvidedResourceTypes() {
-    return Arrays.stream(values()).filter(type -> type != UNSPECIFIED).collect(Collectors.toSet());
+    return Arrays.stream(values())
+        .filter(type -> type != UNSPECIFIED && !type.isHubOnly())
+        .collect(Collectors.toSet());
   }
 
   /**
