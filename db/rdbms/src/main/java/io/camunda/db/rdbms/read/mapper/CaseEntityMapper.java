@@ -35,6 +35,7 @@ public class CaseEntityMapper {
 
   private static CaseStageEntity toStageEntity(final CaseStageDbModel stage) {
     return new CaseStageEntity(
+        stage.caseKey(),
         nullToEmpty(stage.elementId()),
         nullToEmpty(stage.name()),
         stage.start(),
