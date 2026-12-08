@@ -440,6 +440,18 @@ final class PolicyChangeSetMapperTest {
     assertThat(result.get().getTenants()).hasSize(1);
   }
 
+  @Test
+  void shouldRejectAnUnknownPermissionTypeOnAHubOnlyResourceType() {
+    // given
+    final var changeSet = authorization(key("WORKSPACE", "ID", "ws-1"), "SPACESHIP");
+
+    // when
+    final var result = PolicyChangeSetMapper.map(changeSet, 1L, UPDATE_ID);
+
+    // then the change set is rejected, even though the entry is otherwise Hub-only
+    assertThat(result.getLeft()).contains("permission type 'SPACESHIP'");
+  }
+
   private static PolicyAuthorizationKey key(
       final String resourceType, final String matcher, final String resourceId) {
     return new PolicyAuthorizationKey("ROLE", "role-1", resourceType, matcher, resourceId, null);

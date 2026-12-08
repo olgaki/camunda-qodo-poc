@@ -210,9 +210,23 @@ final class PolicyChangeSetMapper {
     permissions.stream()
         .filter(permission -> !HUB_ONLY_PERMISSIONS.contains(permission))
         .forEach(ocPermissions::add);
-    if (resourceType.isHubOnly() || (ocPermissions.isEmpty() && !permissions.isEmpty())) {
-      logIgnored(ownerType, key);
+    if (resourceType.isHubOnly()) {
+      logIgnored("Hub-only resource type", ownerType, key);
       return Optional.empty();
+    }
+    if (ocPermissions.isEmpty() && !permissions.isEmpty()) {
+      logIgnored("only Hub-only permission types", ownerType, key);
+      return Optional.empty();
+    }
+    if (ocPermissions.size() < permissions.size()) {
+      final var dropped = EnumSet.copyOf(permissions);
+      dropped.removeAll(ocPermissions);
+      LOG.debug(
+          "Dropping Hub-only permission types {} from authorization of {} '{}' on resource type '{}'",
+          dropped,
+          ownerType,
+          key.ownerId(),
+          key.resourceType());
     }
     final var record =
         new AuthorizationRecord()
@@ -239,7 +253,7 @@ final class PolicyChangeSetMapper {
     final var matcher =
         parse(AuthorizationResourceMatcher.class, "resource matcher", key.matcher());
     if (resourceType.isHubOnly()) {
-      logIgnored(ownerType, key);
+      logIgnored("Hub-only resource type", ownerType, key);
       return Optional.empty();
     }
     final var entry =
@@ -258,12 +272,15 @@ final class PolicyChangeSetMapper {
   }
 
   private static void logIgnored(
-      final AuthorizationOwnerType ownerType, final PolicyAuthorizationKey key) {
+      final String reason,
+      final AuthorizationOwnerType ownerType,
+      final PolicyAuthorizationKey key) {
     LOG.debug(
-        "Ignoring Hub-only authorization of {} '{}' on resource type '{}'",
+        "Ignoring authorization of {} '{}' on resource type '{}': {}",
         ownerType,
         key.ownerId(),
-        key.resourceType());
+        key.resourceType(),
+        reason);
   }
 
   private static Set<PermissionType> permissions(final List<String> permissions) {
