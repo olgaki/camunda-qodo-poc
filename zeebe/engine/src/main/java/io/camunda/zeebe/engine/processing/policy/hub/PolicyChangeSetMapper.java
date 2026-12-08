@@ -68,10 +68,12 @@ import org.slf4j.LoggerFactory;
  * that names no such type, or a membership target other than a tenant, role or group, so no chunk
  * of it is ever written.
  *
- * <p>The Orchestration Cluster ignores Hub-only resource types and Hub-only permission types in a
- * change set, since it never applies or stores them. It maps the rest of the change set as usual.
- * {@code PolicyUpdateAppendChunkProcessor} does not check the types again, so every producer of
- * policy update chunks must go through this mapper.
+ * <p>The Orchestration Cluster ignores an authorization, or an authorization delete, on a Hub-only
+ * resource type, since it never applies or stores it. It rejects the whole change set if an
+ * authorization on any other resource type has a Hub-only permission type: no such resource type
+ * supports it, so the entry is malformed, and ignoring it could leave an older, broader grant in
+ * place. {@code PolicyUpdateAppendChunkProcessor} does not check the types again, so every producer
+ * of policy update chunks must go through this mapper.
  */
 @NullMarked
 final class PolicyChangeSetMapper {
@@ -196,7 +198,11 @@ final class PolicyChangeSetMapper {
         .setMemberId(membership.memberId());
   }
 
-  /** The mapped authorization, or empty when it is Hub-only and so ignored. */
+  /**
+   * The mapped authorization, or empty when its resource type is Hub-only and so ignored.
+   *
+   * @throws UnknownTypeException if it has a Hub-only permission type on another resource type
+   */
   private static Optional<AuthorizationRecordValue> authorization(
       final PolicyAuthorization authorization) {
     final var key = authorization.key();
@@ -206,27 +212,18 @@ final class PolicyChangeSetMapper {
     final var matcher =
         parse(AuthorizationResourceMatcher.class, "resource matcher", key.matcher());
     final var permissions = permissions(authorization.permissions());
-    final var ocPermissions = EnumSet.noneOf(PermissionType.class);
-    permissions.stream()
-        .filter(permission -> !HUB_ONLY_PERMISSIONS.contains(permission))
-        .forEach(ocPermissions::add);
     if (resourceType.isHubOnly()) {
-      logIgnored("Hub-only resource type", ownerType, key);
+      logIgnored(ownerType, key);
       return Optional.empty();
     }
-    if (ocPermissions.isEmpty() && !permissions.isEmpty()) {
-      logIgnored("only Hub-only permission types", ownerType, key);
-      return Optional.empty();
-    }
-    if (ocPermissions.size() < permissions.size()) {
-      final var dropped = EnumSet.copyOf(permissions);
-      dropped.removeAll(ocPermissions);
-      LOG.debug(
-          "Dropping Hub-only permission types {} from authorization of {} '{}' on resource type '{}'",
-          dropped,
-          ownerType,
-          key.ownerId(),
-          key.resourceType());
+    final var hubPermissions = EnumSet.noneOf(PermissionType.class);
+    permissions.stream().filter(HUB_ONLY_PERMISSIONS::contains).forEach(hubPermissions::add);
+    if (!hubPermissions.isEmpty()) {
+      throw new UnknownTypeException(
+          "the permission types %s on the resource type '%s' are Hub-only, which no resource type of the Orchestration Cluster supports"
+              .formatted(
+                  hubPermissions.stream().map(Enum::name).sorted().collect(Collectors.toList()),
+                  key.resourceType()));
     }
     final var record =
         new AuthorizationRecord()
@@ -234,7 +231,7 @@ final class PolicyChangeSetMapper {
             .setOwnerId(key.ownerId())
             .setResourceType(resourceType)
             .setResourceMatcher(matcher)
-            .setPermissionTypes(ocPermissions);
+            .setPermissionTypes(permissions);
     if (key.resourceId() != null) {
       record.setResourceId(key.resourceId());
     }
@@ -253,7 +250,7 @@ final class PolicyChangeSetMapper {
     final var matcher =
         parse(AuthorizationResourceMatcher.class, "resource matcher", key.matcher());
     if (resourceType.isHubOnly()) {
-      logIgnored("Hub-only resource type", ownerType, key);
+      logIgnored(ownerType, key);
       return Optional.empty();
     }
     final var entry =
@@ -272,15 +269,12 @@ final class PolicyChangeSetMapper {
   }
 
   private static void logIgnored(
-      final String reason,
-      final AuthorizationOwnerType ownerType,
-      final PolicyAuthorizationKey key) {
+      final AuthorizationOwnerType ownerType, final PolicyAuthorizationKey key) {
     LOG.debug(
-        "Ignoring authorization of {} '{}' on resource type '{}': {}",
+        "Ignoring authorization of {} '{}' on Hub-only resource type '{}'",
         ownerType,
         key.ownerId(),
-        key.resourceType(),
-        reason);
+        key.resourceType());
   }
 
   private static Set<PermissionType> permissions(final List<String> permissions) {

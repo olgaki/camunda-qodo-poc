@@ -388,7 +388,19 @@ final class PolicyChangeSetMapperTest {
   }
 
   @Test
-  void shouldDropHubOnlyPermissionTypes() {
+  void shouldRejectHubOnlyPermissionOnOcResourceType() {
+    // given
+    final var changeSet = authorization(key("PROCESS_DEFINITION", "ID", "p-1"), "DEPLOY");
+
+    // when
+    final var result = PolicyChangeSetMapper.map(changeSet, 1L, UPDATE_ID);
+
+    // then
+    assertThat(result.getLeft()).contains("PROCESS_DEFINITION").contains("DEPLOY");
+  }
+
+  @Test
+  void shouldRejectMixedHubOnlyPermissionOnOcResourceType() {
     // given
     final var changeSet =
         authorization(key("PROCESS_DEFINITION", "ID", "p-1"), "READ_PROCESS_DEFINITION", "DEPLOY");
@@ -397,17 +409,14 @@ final class PolicyChangeSetMapperTest {
     final var result = PolicyChangeSetMapper.map(changeSet, 1L, UPDATE_ID);
 
     // then
-    assertThat(result.isRight()).isTrue();
-    assertThat(result.get().getAuthorizations())
-        .singleElement()
-        .extracting(AuthorizationRecordValue::getPermissionTypes)
-        .isEqualTo(Set.of(PermissionType.READ_PROCESS_DEFINITION));
+    assertThat(result.isLeft()).isTrue();
+    assertThat(result.getLeft()).contains("DEPLOY");
   }
 
   @Test
-  void shouldIgnoreAuthorizationWithOnlyHubOnlyPermissionTypes() {
+  void shouldIgnoreHubOnlyPermissionOnHubOnlyResourceType() {
     // given
-    final var changeSet = authorization(key("PROCESS_DEFINITION", "ID", "p-1"), "DEPLOY");
+    final var changeSet = authorization(key("WORKSPACE", "ID", "ws-1"), "DEPLOY");
 
     // when
     final var result = PolicyChangeSetMapper.map(changeSet, 1L, UPDATE_ID);
