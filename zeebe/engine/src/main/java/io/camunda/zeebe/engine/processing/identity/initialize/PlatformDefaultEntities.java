@@ -77,8 +77,9 @@ public class PlatformDefaultEntities {
     setupRecord.addRole(new RoleRecord().setRoleId(readOnlyAdminRoleId).setName("Readonly Admin"));
 
     for (final var resourceType : AuthorizationResourceType.values()) {
-      if (resourceType == AuthorizationResourceType.UNSPECIFIED) {
-        // We shouldn't add empty permissions for an unspecified resource type
+      if (resourceType == AuthorizationResourceType.UNSPECIFIED || resourceType.isHubOnly()) {
+        // We shouldn't add empty permissions for an unspecified resource type, and the
+        // Orchestration Cluster must not grant permissions on Hub-only resource types
         continue;
       }
 
@@ -103,8 +104,9 @@ public class PlatformDefaultEntities {
     final var adminRoleId = DefaultRole.ADMIN.getId();
     setupRecord.addRole(new RoleRecord().setRoleId(adminRoleId).setName("Admin"));
     for (final var resourceType : AuthorizationResourceType.values()) {
-      if (resourceType == AuthorizationResourceType.UNSPECIFIED) {
-        // We shouldn't add empty permissions for an unspecified resource type
+      if (resourceType == AuthorizationResourceType.UNSPECIFIED || resourceType.isHubOnly()) {
+        // We shouldn't add empty permissions for an unspecified resource type, and the
+        // Orchestration Cluster must not grant permissions on Hub-only resource types
         continue;
       }
 
