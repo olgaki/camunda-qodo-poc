@@ -11,21 +11,17 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.camunda.application.commons.security.PhysicalTenantSecurityProperties;
 import io.camunda.authentication.pt.PhysicalTenantCamundaGroups;
-import io.camunda.security.api.model.authz.AuthorizationResourceType;
 import io.camunda.security.api.model.authz.DefaultRole;
 import io.camunda.security.api.model.config.AuthenticationMethod;
 import io.camunda.security.spring.CamundaSecurityLibraryProperties;
 import io.camunda.spring.utils.PhysicalTenantContext;
 import io.camunda.zeebe.gateway.rest.config.WebappConfiguration;
 import io.camunda.zeebe.gateway.rest.controller.usermanagement.MappingRuleMembershipPolicy;
+import io.camunda.zeebe.protocol.record.value.AuthorizationResourceType;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -106,34 +102,11 @@ public class AdminClientConfigController {
     config.put(ORGANIZATION_ID, saasConfiguration.getOrganizationId());
     config.put(CLUSTER_ID, saasConfiguration.getClusterId());
     config.put(ID_PATTERN, tenantSettings.idPattern());
-    config.put(RESOURCE_PERMISSIONS, buildOcResourcePermissionsMap());
+    config.put(RESOURCE_PERMISSIONS, AuthorizationResourceType.buildResourcePermissionsMap());
     config.put(DEFAULT_ROLE_IDS, DefaultRole.ids());
     config.put(IS_NEW_DESIGN_SYSTEM_ENABLED, String.valueOf(isNewDesignSystemEnabled));
 
     return config;
-  }
-
-  /**
-   * The CSL catalogue also holds Hub-only resource types. The Orchestration Cluster cannot grant
-   * them, so the Identity UI gets only the types that the protocol marks as user-provided.
-   */
-  private static Map<String, List<String>> buildOcResourcePermissionsMap() {
-    final Set<String> ocResourceTypes =
-        io
-            .camunda
-            .zeebe
-            .protocol
-            .record
-            .value
-            .AuthorizationResourceType
-            .getUserProvidedResourceTypes()
-            .stream()
-            .map(Enum::name)
-            .collect(Collectors.toSet());
-    final Map<String, List<String>> resourcePermissions =
-        new LinkedHashMap<>(AuthorizationResourceType.buildResourcePermissionsMap());
-    resourcePermissions.keySet().retainAll(ocResourceTypes);
-    return resourcePermissions;
   }
 
   private boolean isOidcAuthentication(final CamundaSecurityLibraryProperties cslProperties) {
