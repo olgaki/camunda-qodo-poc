@@ -68,6 +68,9 @@ class AuthenticationSuccessListenerTest {
 
   @BeforeEach
   void setUp() {
+    // a mock skips default methods; the real hasAuthentication() treats the exception from
+    // getCamundaAuthentication() as "no authentication", as the provider contract says
+    lenient().doCallRealMethod().when(camundaAuthenticationProvider).hasAuthentication();
     lenient()
         .when(camundaAuthenticationProvider.getCamundaAuthentication())
         .thenReturn(camundaAuthentication);

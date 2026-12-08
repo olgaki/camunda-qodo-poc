@@ -46,8 +46,10 @@ public class BasicCamundaUserService implements CamundaUserPort {
 
   @Override
   public CamundaUserDTO getCurrentUser() {
-    final var authentication = authenticationProvider.getCamundaAuthentication();
-    return Optional.ofNullable(authentication)
+    if (!authenticationProvider.hasAuthentication()) {
+      return null;
+    }
+    return Optional.of(authenticationProvider.getCamundaAuthentication())
         .filter(a -> !a.isAnonymous())
         .map(this::getCurrentUser)
         .orElse(null);
