@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 
 class CaseExportHandlerTest {
 
@@ -95,6 +96,28 @@ class CaseExportHandlerTest {
                 CaseState.ACTIVE,
                 3));
     verifyNoMoreInteractions(caseWriter);
+  }
+
+  @Test
+  void shouldStoreEmptyBusinessIdAsNullOnCreated() {
+    // given
+    final var value =
+        ImmutableCaseRecordValue.builder()
+            .from(factory.generateObject(ImmutableCaseRecordValue.class))
+            .withState(CaseLifecycleState.ACTIVE)
+            .withBusinessId("")
+            .build();
+    final Record<CaseRecordValue> record =
+        factory.generateRecord(
+            ValueType.CASE, r -> r.withIntent(CaseIntent.CREATED).withValue(value));
+
+    // when
+    handler.export(record);
+
+    // then
+    final var captor = ArgumentCaptor.forClass(CaseDbModel.class);
+    verify(caseWriter).create(captor.capture());
+    assertThat(captor.getValue().businessId()).isNull();
   }
 
   @ParameterizedTest

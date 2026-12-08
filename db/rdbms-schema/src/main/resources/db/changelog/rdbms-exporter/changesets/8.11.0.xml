@@ -132,18 +132,23 @@
     </preConditions>
     <createTable tableName="${prefix}CASE_STAGE_NEXT">
       <column name="CASE_KEY" type="BIGINT">
-        <constraints primaryKey="true"
+        <constraints nullable="false"
           foreignKeyName="${prefix}FK_CASE_STAGE_NEXT_CASE"
           referencedTableName="${prefix}CASE_"
           referencedColumnNames="CASE_KEY" deleteCascade="true"/>
       </column>
       <column name="ELEMENT_ID" type="NVARCHAR(${userCharColumnSize})">
-        <constraints primaryKey="true"/>
+        <constraints nullable="false"/>
       </column>
       <column name="NEXT_ELEMENT_ID" type="NVARCHAR(${userCharColumnSize})">
-        <constraints primaryKey="true"/>
+        <constraints nullable="false"/>
       </column>
     </createTable>
+    <!-- non-clustered: the key is 1032 bytes on mssql, above its 900-byte clustered index limit -->
+    <addPrimaryKey tableName="${prefix}CASE_STAGE_NEXT"
+      columnNames="CASE_KEY, ELEMENT_ID, NEXT_ELEMENT_ID"
+      constraintName="${prefix}PK_CASE_STAGE_NEXT"
+      clustered="false"/>
   </changeSet>
 
 </databaseChangeLog>

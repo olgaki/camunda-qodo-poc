@@ -16,22 +16,12 @@ import io.camunda.zeebe.protocol.record.Record;
 import io.camunda.zeebe.protocol.record.ValueType;
 import io.camunda.zeebe.protocol.record.intent.CaseIntent;
 import io.camunda.zeebe.protocol.record.value.CaseRecordValue;
-import java.util.Set;
 
 /**
  * Exports {@code CASE} records to the case table: {@code CREATED} inserts the case, {@code
  * BUSINESS_ID_ASSIGNED} sets its business id, and the lifecycle intents update its state.
  */
 public class CaseExportHandler implements RdbmsExportHandler<CaseRecordValue> {
-
-  private static final Set<CaseIntent> EXPORTABLE_INTENTS =
-      Set.of(
-          CaseIntent.CREATED,
-          CaseIntent.BUSINESS_ID_ASSIGNED,
-          CaseIntent.SUSPENDED,
-          CaseIntent.RESUMED,
-          CaseIntent.COMPLETED,
-          CaseIntent.TERMINATED);
 
   private final CaseWriter caseWriter;
 
@@ -41,9 +31,7 @@ public class CaseExportHandler implements RdbmsExportHandler<CaseRecordValue> {
 
   @Override
   public boolean canExport(final Record<CaseRecordValue> record) {
-    return record.getValueType() == ValueType.CASE
-        && record.getIntent() instanceof final CaseIntent intent
-        && EXPORTABLE_INTENTS.contains(intent);
+    return record.getValueType() == ValueType.CASE;
   }
 
   @Override
