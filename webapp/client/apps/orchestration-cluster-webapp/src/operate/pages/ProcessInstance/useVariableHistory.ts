@@ -14,15 +14,17 @@ import {useDiagramXml} from '#/operate/pages/Processes/useDiagramXml';
 import {getElementName} from '#/operate/pages/Processes/getElementName';
 import {isInstanceRunning} from '#/operate/shared/utils/processInstance';
 import {ForbiddenError} from '#/shared/errors';
+import {getClientConfig} from '#/shared/config/getClientConfig';
 import {useProcessInstancePage} from './useProcessInstancePage';
 import {variableQuery} from './variables.queries';
 import {POLLING_INTERVAL_MS} from './processInstance.queries';
 import {variableHistoryQuery, variableScopeElementInstanceQuery} from './variableHistory.queries';
 import {useVariableHistoryContext} from './useVariableHistoryContext';
+import {getGapReason} from './getGapReason';
 
 function useVariableHistory(variableKey: string) {
 	const {setExpandedRows, scrollPositionRef, returnFocusToRef, originSelection} = useVariableHistoryContext();
-	const {t} = useTranslation();
+	const {t, i18n} = useTranslation();
 	const navigate = useNavigate();
 	const {processInstanceId, processInstance, search} = useProcessInstancePage();
 	const {variableHistoryElementId, variableHistoryElementInstanceKey, elementId: selectedElementId} = search;
@@ -33,6 +35,7 @@ function useVariableHistory(variableKey: string) {
 			: variableHistoryElementId !== undefined
 				? {elementId: variableHistoryElementId}
 				: {};
+	const hasElementFilter = variableHistoryElementId !== undefined || variableHistoryElementInstanceKey !== undefined;
 	const isSelectionFiltered =
 		selectedElementInstanceKey === undefined
 			? variableHistoryElementInstanceKey === undefined && variableHistoryElementId === selectedElementId
@@ -50,6 +53,16 @@ function useVariableHistory(variableKey: string) {
 	const history = useInfiniteQuery(
 		variableHistoryQuery({processInstanceKey: processInstanceId, variableKey, elementFilter, order, isPolling}),
 	);
+	const unfilteredHistory = useInfiniteQuery({
+		...variableHistoryQuery({
+			processInstanceKey: processInstanceId,
+			variableKey,
+			elementFilter: {},
+			order,
+			isPolling,
+		}),
+		enabled: hasElementFilter,
+	});
 	const oppositeOrder = order === 'DESC' ? 'ASC' : 'DESC';
 	const previousOrder = useInfiniteQuery({
 		...variableHistoryQuery({
@@ -68,7 +81,12 @@ function useVariableHistory(variableKey: string) {
 	const displayedQuery = isPreviousOrder ? previousOrder : history;
 	const displayedOrder = isPreviousOrder ? oppositeOrder : order;
 	const items = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
+	const markerData = hasElementFilter ? unfilteredHistory.data : history.data;
+	const markerHasNextPage = hasElementFilter ? unfilteredHistory.hasNextPage : history.hasNextPage;
+	const markerItems = useMemo(() => markerData?.pages.flatMap((page) => page.items) ?? [], [markerData]);
 	const lastPage = data?.pages.at(-1);
+	const oldestItem = isPreviousOrder ? undefined : order === 'ASC' ? markerItems[0] : markerHasNextPage ? undefined : markerItems.at(-1);
+	const hasGap = !isPreviousOrder && !history.isPlaceholderData && oldestItem?.operationType === 'UPDATE';
 	const displayedHasNextPage = displayedQuery.hasNextPage ?? false;
 	const nextPageCursor = displayedHasNextPage ? (lastPage?.page.endCursor ?? null) : null;
 	const isSortPending = (isPreviousOrder || history.isPlaceholderData) && (!history.isError || history.isFetching);
@@ -136,6 +154,7 @@ function useVariableHistory(variableKey: string) {
 			});
 		},
 		items,
+		gapReason: hasGap ? getGapReason(t, i18n.language, getClientConfig().variableHistory) : null,
 		filterLabel,
 		selectionLabel:
 			selectedElementId === undefined || isSelectionFiltered ? null : resolveElementName(selectedElementId),
