@@ -141,6 +141,7 @@ final class BackupServiceStreamingTest {
             mock(DbCheckpointMetadataState.class),
             PARTITION_ID,
             new SimpleMeterRegistry(),
+            new TestConcurrencyControl(),
             new StreamingBackupSupport(
                 BackupFormatGate.alwaysNewLayout(), HISTORY, () -> coordinator, () -> {}));
 
@@ -214,6 +215,7 @@ final class BackupServiceStreamingTest {
             mock(DbCheckpointMetadataState.class),
             PARTITION_ID,
             new SimpleMeterRegistry(),
+            new TestConcurrencyControl(),
             new StreamingBackupSupport(
                 BackupFormatGate.alwaysNewLayout(), HISTORY, () -> coordinator, () -> {}));
 
@@ -283,6 +285,7 @@ final class BackupServiceStreamingTest {
             mock(DbCheckpointMetadataState.class),
             PARTITION_ID,
             new SimpleMeterRegistry(),
+            new TestConcurrencyControl(),
             new StreamingBackupSupport(
                 BackupFormatGate.alwaysNewLayout(), HISTORY, () -> null, () -> {}));
 
@@ -360,6 +363,7 @@ final class BackupServiceStreamingTest {
               mock(DbCheckpointMetadataState.class),
               PARTITION_ID,
               new SimpleMeterRegistry(),
+              new TestConcurrencyControl(),
               new StreamingBackupSupport(
                   BackupFormatGate.alwaysNewLayout(), HISTORY, () -> coordinator, () -> {}));
 
@@ -576,6 +580,7 @@ final class BackupServiceStreamingTest {
             mock(DbCheckpointMetadataState.class),
             PARTITION_ID,
             new SimpleMeterRegistry(),
+            new TestConcurrencyControl(),
             new StreamingBackupSupport(
                 BackupFormatGate.alwaysNewLayout(),
                 HISTORY,
@@ -744,13 +749,19 @@ final class BackupServiceStreamingTest {
     final var contentCaptor = ArgumentCaptor.forClass(byte[].class);
     when(backupStore.storeBackupMetadata(eq(PARTITION_ID), contentCaptor.capture()))
         .thenReturn(CompletableFuture.completedFuture(null));
-    final var syncer = new BackupMetadataSyncer(backupStore, new SimpleMeterRegistry(), HISTORY);
+    final var syncer =
+        new BackupMetadataSyncer(
+            PARTITION_ID,
+            backupStore,
+            new SimpleMeterRegistry(),
+            HISTORY,
+            new TestConcurrencyControl());
 
     final var cp1 = new Checkpoint(CheckpointType.SCHEDULED_BACKUP, 1L, 1_000L, 100L, 1L, false);
     final var cp2 = new Checkpoint(CheckpointType.SCHEDULED_BACKUP, 2L, 2_000L, 500L, 400L, true);
 
     // when
-    syncer.store(PARTITION_ID, List.of(cp1, cp2), List.of()).join();
+    syncer.store(List.of(cp1, cp2), List.of()).join();
 
     // then
     final BackupMetadata metadata =
@@ -798,6 +809,7 @@ final class BackupServiceStreamingTest {
         mock(DbCheckpointMetadataState.class),
         PARTITION_ID,
         new SimpleMeterRegistry(),
+        new TestConcurrencyControl(),
         new StreamingBackupSupport(
             BackupFormatGate.alwaysNewLayout(), HISTORY, () -> coordinator, () -> {}));
   }
