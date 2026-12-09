@@ -12,16 +12,23 @@ import io.camunda.db.rdbms.write.service.CaseWriter;
 import io.camunda.exporter.rdbms.RdbmsExportHandler;
 import io.camunda.search.entities.CaseEntity.CaseStageState;
 import io.camunda.zeebe.protocol.record.Record;
-import io.camunda.zeebe.protocol.record.ValueType;
 import io.camunda.zeebe.protocol.record.intent.CaseStageIntent;
 import io.camunda.zeebe.protocol.record.value.CaseStageRecordValue;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Exports {@code CASE_STAGE} records to the case stage tables: {@code CREATED} inserts the stage
  * with its next stages, the other intents update the state of the stage.
  */
 public class CaseStageExportHandler implements RdbmsExportHandler<CaseStageRecordValue> {
+
+  private static final Set<CaseStageIntent> EXPORTABLE_INTENTS =
+      Set.of(
+          CaseStageIntent.CREATED,
+          CaseStageIntent.ACTIVATED,
+          CaseStageIntent.COMPLETED,
+          CaseStageIntent.TERMINATED);
 
   private final CaseWriter caseWriter;
 
@@ -31,7 +38,8 @@ public class CaseStageExportHandler implements RdbmsExportHandler<CaseStageRecor
 
   @Override
   public boolean canExport(final Record<CaseStageRecordValue> record) {
-    return record.getValueType() == ValueType.CASE_STAGE;
+    return record.getIntent() instanceof final CaseStageIntent intent
+        && EXPORTABLE_INTENTS.contains(intent);
   }
 
   @Override

@@ -18,6 +18,7 @@ import io.camunda.search.entities.CaseEntity.CaseState;
 import io.camunda.zeebe.protocol.record.Record;
 import io.camunda.zeebe.protocol.record.ValueType;
 import io.camunda.zeebe.protocol.record.intent.CaseIntent;
+import io.camunda.zeebe.protocol.record.intent.CaseStageIntent;
 import io.camunda.zeebe.protocol.record.value.CaseLifecycleState;
 import io.camunda.zeebe.protocol.record.value.CaseRecordValue;
 import io.camunda.zeebe.protocol.record.value.ImmutableCaseRecordValue;
@@ -58,7 +59,7 @@ class CaseExportHandlerTest {
   void shouldNotExportOtherValueType() {
     // given
     final Record<CaseRecordValue> record =
-        factory.generateRecord(ValueType.CASE_STAGE, r -> r.withIntent(CaseIntent.CREATED));
+        factory.generateRecord(ValueType.CASE_STAGE, r -> r.withIntent(CaseStageIntent.CREATED));
 
     // when - then
     assertThat(handler.canExport(record)).isFalse();
