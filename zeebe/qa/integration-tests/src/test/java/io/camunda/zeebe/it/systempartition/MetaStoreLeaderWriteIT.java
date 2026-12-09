@@ -141,6 +141,116 @@ final class MetaStoreLeaderWriteIT {
         });
   }
 
+  @Test
+  void shouldEvaluateAConditionalWriteAgainstTheStateOfTheOldLeaderOnTheNewLeader() {
+    // given a write that the old leader acknowledged
+    senders.get(PASSIVE).send(Batch.of(new Write.CreateNamespace(CONFIG))).join(30, SECONDS);
+    senders.get(PASSIVE).send(put("a", ONE, Condition.absent())).join(30, SECONDS);
+
+    // when the leader is stopped and another voter takes over
+    stopLeader();
+
+    // then the new leader, which rebuilt its state from the log, knows the key is taken
+    final var taken = senders.get(PASSIVE).send(put("a", TWO, Condition.absent()));
+    assertThatThrownBy(() -> taken.join(60, SECONDS))
+        .hasRootCauseInstanceOf(ConditionFailedException.class);
+
+    // and it applies a condition on the value that the old leader wrote
+    senders.get(PASSIVE).send(put("a", TWO, Condition.valueEquals(ONE))).join(60, SECONDS);
+    awaitEveryReplica(
+        machine ->
+            assertThat(machine.state().get(StoreKey.of(CONFIG, "a")))
+                .hasValueSatisfying(v -> assertThat(v.current()).isEqualTo(TWO)));
+  }
+
+  @Test
+  void shouldKeepEveryAcknowledgedWriteWhenTheLeaderIsStoppedWhileWritesAreInFlight()
+      throws InterruptedException {
+    // given writes that are sent one after the other, each of a key of its own
+    senders.get(PASSIVE).send(Batch.of(new Write.CreateNamespace(CONFIG))).join(30, SECONDS);
+    final var futures =
+        new java.util.concurrent.ConcurrentSkipListMap<
+            String, io.camunda.zeebe.scheduler.future.ActorFuture<Void>>();
+    final var sender = senders.get(PASSIVE);
+    final var writing = new java.util.concurrent.CountDownLatch(5);
+    final var writer =
+        new Thread(
+            () -> {
+              for (int i = 0; i < 60; i++) {
+                final var key = "k%02d".formatted(i);
+                futures.put(key, sender.send(put(key, ONE, Condition.absent())));
+                writing.countDown();
+                try {
+                  Thread.sleep(50);
+                } catch (final InterruptedException e) {
+                  return;
+                }
+              }
+            });
+    writer.start();
+
+    // when the leader is stopped after the first writes were sent, while the others are in flight
+    try {
+      assertThat(awaitLatch(writing)).isTrue();
+      stopLeader();
+      writer.join(60_000);
+    } finally {
+      writer.interrupt();
+    }
+
+    // then every write that was acknowledged is on every replica that is left
+    final var acknowledged = new ArrayList<String>();
+    futures.forEach(
+        (key, future) -> {
+          try {
+            future.join(60, SECONDS);
+            acknowledged.add(key);
+          } catch (final Exception e) {
+            // not acknowledged: the write may or may not have been applied
+          }
+        });
+    assertThat(acknowledged).as("writes acknowledged after the leader was stopped").isNotEmpty();
+    awaitEveryReplica(
+        machine ->
+            assertThat(acknowledged)
+                .allSatisfy(
+                    key -> assertThat(machine.state().get(StoreKey.of(CONFIG, key))).isPresent()));
+
+    // and the replicas that are left hold the same keys
+    final var contents =
+        machines.values().stream()
+            .map(machine -> machine.state().list(StoreKey.of(CONFIG, "")))
+            .distinct()
+            .toList();
+    assertThat(contents).hasSize(1);
+  }
+
+  private static boolean awaitLatch(final java.util.concurrent.CountDownLatch latch) {
+    try {
+      return latch.await(30, SECONDS);
+    } catch (final InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    }
+  }
+
+  /**
+   * Stops the broker of the leader without closing what runs on it first, and waits for another.
+   */
+  private void stopLeader() {
+    final var oldLeader = leader();
+    cluster.brokers().get(oldLeader).stop();
+    final var machine = machines.remove(oldLeader);
+    final var writer = writers.remove(oldLeader);
+    senders.remove(oldLeader);
+    Awaitility.await("another voter leads the system partition")
+        .atMost(Duration.ofSeconds(60))
+        .until(() -> leader() != null && !oldLeader.equals(leader()));
+    // what ran on the stopped broker is closed after the fact, it cannot reach its log any more
+    writer.closeAsync();
+    machine.closeAsync();
+  }
+
   private static final TimeUnit SECONDS = TimeUnit.SECONDS;
 
   private String outcome(final io.camunda.zeebe.scheduler.future.ActorFuture<Void> future) {
