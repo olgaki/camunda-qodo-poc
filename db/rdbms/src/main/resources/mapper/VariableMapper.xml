@@ -29,7 +29,8 @@
       SCOPE_KEY,
       VAR_NAME,
       VAR_VALUE,
-      VAR_FULL_VALUE,
+      <if test="skipFullValue">NULL AS VAR_FULL_VALUE,</if>
+      <if test="!skipFullValue">VAR_FULL_VALUE,</if>
       TENANT_ID,
       IS_PREVIEW,
       PROCESS_DEFINITION_ID
