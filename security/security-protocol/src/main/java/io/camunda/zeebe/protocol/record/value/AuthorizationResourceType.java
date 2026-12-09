@@ -93,8 +93,8 @@ public enum AuthorizationResourceType {
   BACKUP(PermissionType.CREATE, PermissionType.READ, PermissionType.DELETE, PermissionType.RESTORE),
   EXPORTER(PermissionType.PAUSE),
 
-  // Hub-only types: known so the CSL-to-protocol mapping stays 1:1, but never accepted or stored
-  // by the Orchestration Cluster. See isHubOnly().
+  // Types of the shared authorization catalogue that the Orchestration Cluster does not support.
+  // They exist so the CSL-to-protocol mapping stays 1:1. See isSupported().
   BUSINESS_VALUE(PermissionType.READ),
   CATALOG(
       PermissionType.READ,
@@ -165,28 +165,37 @@ public enum AuthorizationResourceType {
       PermissionType.UPDATE,
       PermissionType.DELETE);
 
-  private static final Set<AuthorizationResourceType> HUB_ONLY =
+  /**
+   * The resource types the Orchestration Cluster supports. A type from the shared authorization
+   * catalogue is unsupported until it is added here.
+   */
+  private static final Set<AuthorizationResourceType> SUPPORTED =
       Collections.unmodifiableSet(
           EnumSet.of(
-              BUSINESS_VALUE,
-              CATALOG,
-              CATALOG_ASSET,
-              CLUSTER,
-              COMMENT,
-              CREDENTIAL,
-              ENVIRONMENT,
-              FILE,
-              FILE_VERSION,
-              GIT_SYNC,
-              ORGANIZATION,
-              PROJECT,
-              PROJECT_SNAPSHOT,
-              WORKSPACE,
-              WORKSPACE_MEMBERSHIP));
-
-  // must be declared after HUB_ONLY: computing it calls isHubOnly()
-  private static final Set<PermissionType> HUB_ONLY_PERMISSION_TYPES =
-      computeHubOnlyPermissionTypes();
+              AUDIT_LOG,
+              AUTHORIZATION,
+              BATCH,
+              COMPONENT,
+              CLUSTER_VARIABLE,
+              DECISION_DEFINITION,
+              DECISION_REQUIREMENTS_DEFINITION,
+              DOCUMENT,
+              EXPRESSION,
+              GLOBAL_LISTENER,
+              GROUP,
+              MAPPING_RULE,
+              MESSAGE,
+              PROBE,
+              PROCESS_DEFINITION,
+              RESOURCE,
+              ROLE,
+              SYSTEM,
+              TENANT,
+              USER,
+              USER_TASK,
+              SECRET,
+              BACKUP,
+              EXPORTER));
 
   private final Set<PermissionType> supportedPermissionTypes;
 
@@ -199,45 +208,24 @@ public enum AuthorizationResourceType {
   }
 
   /**
-   * Returns whether this resource type belongs to Hub only. The Orchestration Cluster knows these
-   * types, but never accepts or stores authorizations for them.
+   * Returns whether the Orchestration Cluster supports this resource type: it accepts, stores and
+   * checks authorizations for it. The other types belong to the shared authorization catalogue
+   * only, so the mapping to it stays complete. {@code UNSPECIFIED} is not supported either; it is
+   * only an internal default.
    */
-  public boolean isHubOnly() {
-    return HUB_ONLY.contains(this);
-  }
-
-  /** Returns the resource types that belong to Hub only. */
-  public static Set<AuthorizationResourceType> getHubOnlyResourceTypes() {
-    return HUB_ONLY;
+  public boolean isSupported() {
+    return SUPPORTED.contains(this);
   }
 
   /**
-   * Returns the permission types that no user provided resource type supports. These belong to Hub
-   * only.
-   */
-  public static Set<PermissionType> getHubOnlyPermissionTypes() {
-    return HUB_ONLY_PERMISSION_TYPES;
-  }
-
-  private static Set<PermissionType> computeHubOnlyPermissionTypes() {
-    final Set<PermissionType> hubOnly = EnumSet.allOf(PermissionType.class);
-    getUserProvidedResourceTypes()
-        .forEach(type -> hubOnly.removeAll(type.supportedPermissionTypes));
-    return Collections.unmodifiableSet(hubOnly);
-  }
-
-  /**
-   * Returns all the resource types that are user provided. This is everything in this enum, except
-   * for UNSPECIFIED and the Hub-only types. UNSPECIFIED is only used as a default internally. By
-   * having this we prevent accidentally creating a wrong permission because the resource type
-   * wasn't set properly. Hub-only types are excluded because the Orchestration Cluster never
-   * accepts them.
+   * Returns all the resource types that are user provided: the ones the Orchestration Cluster
+   * supports (see {@link #isSupported()}).
    *
    * @return a set of all user provided resource types
    */
   public static Set<AuthorizationResourceType> getUserProvidedResourceTypes() {
     return Arrays.stream(values())
-        .filter(type -> type != UNSPECIFIED && !type.isHubOnly())
+        .filter(AuthorizationResourceType::isSupported)
         .collect(Collectors.toSet());
   }
 

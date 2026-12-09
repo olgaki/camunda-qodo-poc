@@ -72,7 +72,7 @@ class AuthorizationConfigurerTest {
   }
 
   @Test
-  void shouldRejectHubOnlyResourceType() {
+  void shouldRejectUnsupportedResourceType() {
     // given
     final var auth =
         ConfiguredAuthorization.wildcard(
@@ -87,12 +87,11 @@ class AuthorizationConfigurerTest {
     // then
     assertThat(result.isLeft()).isTrue();
     assertThat(result.getLeft())
-        .contains(
-            "resourceType 'WORKSPACE' is a Hub resource type, which the Orchestration Cluster does not accept");
+        .contains("resourceType 'WORKSPACE' is not supported by the Orchestration Cluster");
   }
 
   @Test
-  void shouldRejectHubOnlyPermissionType() {
+  void shouldRejectUnsupportedPermissionType() {
     // given
     final var auth =
         ConfiguredAuthorization.wildcard(
@@ -107,8 +106,7 @@ class AuthorizationConfigurerTest {
     // then
     assertThat(result.isLeft()).isTrue();
     assertThat(result.getLeft())
-        .contains(
-            "permissionType 'DEPLOY' is a Hub permission type, which the Orchestration Cluster does not accept");
+        .contains("permissionType 'DEPLOY' is not supported by the Orchestration Cluster");
   }
 
   @ParameterizedTest(name = "[{index}]: {0}")

@@ -335,9 +335,9 @@ final class PolicyChangeSetMapperTest {
   }
 
   @Test
-  void shouldIgnoreAuthorizationOnHubOnlyResourceType() {
+  void shouldIgnoreAuthorizationOnUnsupportedResourceType() {
     // given
-    final var hub = key("WORKSPACE", "ID", "ws-1");
+    final var unsupported = key("WORKSPACE", "ID", "ws-1");
     final var oc = key("PROCESS_DEFINITION", "ID", "process-1");
     final var changeSet =
         delta(
@@ -348,7 +348,7 @@ final class PolicyChangeSetMapperTest {
                 List.of(),
                 List.of(),
                 List.of(
-                    new PolicyAuthorization(hub, List.of("READ")),
+                    new PolicyAuthorization(unsupported, List.of("READ")),
                     new PolicyAuthorization(oc, List.of("READ_PROCESS_DEFINITION")))),
             noDeletions());
 
@@ -363,7 +363,7 @@ final class PolicyChangeSetMapperTest {
   }
 
   @Test
-  void shouldIgnoreAuthorizationDeleteOnHubOnlyResourceType() {
+  void shouldIgnoreAuthorizationDeleteOnUnsupportedResourceType() {
     // given
     final var changeSet =
         delta(
@@ -388,7 +388,7 @@ final class PolicyChangeSetMapperTest {
   }
 
   @Test
-  void shouldRejectHubOnlyPermissionOnOcResourceType() {
+  void shouldRejectUnsupportedPermissionOnSupportedResourceType() {
     // given
     final var changeSet = authorization(key("PROCESS_DEFINITION", "ID", "p-1"), "DEPLOY");
 
@@ -400,7 +400,7 @@ final class PolicyChangeSetMapperTest {
   }
 
   @Test
-  void shouldRejectMixedHubOnlyPermissionOnOcResourceType() {
+  void shouldRejectMixedUnsupportedPermissionOnSupportedResourceType() {
     // given
     final var changeSet =
         authorization(key("PROCESS_DEFINITION", "ID", "p-1"), "READ_PROCESS_DEFINITION", "DEPLOY");
@@ -414,7 +414,7 @@ final class PolicyChangeSetMapperTest {
   }
 
   @Test
-  void shouldIgnoreHubOnlyPermissionOnHubOnlyResourceType() {
+  void shouldIgnoreUnsupportedPermissionOnUnsupportedResourceType() {
     // given
     final var changeSet = authorization(key("WORKSPACE", "ID", "ws-1"), "DEPLOY");
 
@@ -427,7 +427,7 @@ final class PolicyChangeSetMapperTest {
   }
 
   @Test
-  void shouldMapChangeSetWithOnlyHubOnlyEntries() {
+  void shouldMapChangeSetWithOnlyUnsupportedEntries() {
     // given
     final var changeSet =
         delta(
@@ -450,14 +450,14 @@ final class PolicyChangeSetMapperTest {
   }
 
   @Test
-  void shouldRejectAnUnknownPermissionTypeOnAHubOnlyResourceType() {
+  void shouldRejectAnUnknownPermissionTypeOnAnUnsupportedResourceType() {
     // given
     final var changeSet = authorization(key("WORKSPACE", "ID", "ws-1"), "SPACESHIP");
 
     // when
     final var result = PolicyChangeSetMapper.map(changeSet, 1L, UPDATE_ID);
 
-    // then the change set is rejected, even though the entry is otherwise Hub-only
+    // then the change set is rejected, even though the entry would otherwise be ignored
     assertThat(result.getLeft()).contains("permission type 'SPACESHIP'");
   }
 

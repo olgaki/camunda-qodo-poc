@@ -68,18 +68,15 @@ import org.slf4j.LoggerFactory;
  * that names no such type, or a membership target other than a tenant, role or group, so no chunk
  * of it is ever written.
  *
- * <p>The Orchestration Cluster ignores an authorization, or an authorization delete, on a Hub-only
- * resource type, since it never applies or stores it. It rejects the whole change set if an
- * authorization on any other resource type has a Hub-only permission type: no such resource type
- * supports it, so the entry is malformed, and ignoring it could leave an older, broader grant in
- * place. {@code PolicyUpdateAppendChunkProcessor} does not check the types again, so every producer
- * of policy update chunks must go through this mapper.
+ * <p>The Orchestration Cluster ignores an authorization, or an authorization delete, on a resource
+ * type it does not support, since it never applies or stores it. It rejects the whole change set if
+ * an authorization on a supported resource type has a permission type it does not support: no
+ * supported resource type allows it, so the entry is malformed, and ignoring it could leave an
+ * older, broader grant in place. {@code PolicyUpdateAppendChunkProcessor} does not check the types
+ * again, so every producer of policy update chunks must go through this mapper.
  */
 @NullMarked
 final class PolicyChangeSetMapper {
-
-  private static final Set<PermissionType> HUB_ONLY_PERMISSIONS =
-      AuthorizationResourceType.getHubOnlyPermissionTypes();
 
   private static final Logger LOG = LoggerFactory.getLogger(PolicyChangeSetMapper.class);
 
@@ -199,9 +196,10 @@ final class PolicyChangeSetMapper {
   }
 
   /**
-   * The mapped authorization, or empty when its resource type is Hub-only and so ignored.
+   * The mapped authorization, or empty when its resource type is not supported and so ignored.
    *
-   * @throws UnknownTypeException if it has a Hub-only permission type on another resource type
+   * @throws UnknownTypeException if it has an unsupported permission type on a supported resource
+   *     type
    */
   private static Optional<AuthorizationRecordValue> authorization(
       final PolicyAuthorization authorization) {
@@ -212,17 +210,17 @@ final class PolicyChangeSetMapper {
     final var matcher =
         parse(AuthorizationResourceMatcher.class, "resource matcher", key.matcher());
     final var permissions = permissions(authorization.permissions());
-    if (resourceType.isHubOnly()) {
+    if (!resourceType.isSupported()) {
       logIgnored(ownerType, key);
       return Optional.empty();
     }
-    final var hubPermissions = EnumSet.noneOf(PermissionType.class);
-    permissions.stream().filter(HUB_ONLY_PERMISSIONS::contains).forEach(hubPermissions::add);
-    if (!hubPermissions.isEmpty()) {
+    final var unsupported = EnumSet.noneOf(PermissionType.class);
+    permissions.stream().filter(permission -> !permission.isSupported()).forEach(unsupported::add);
+    if (!unsupported.isEmpty()) {
       throw new UnknownTypeException(
-          "the permission types %s on the resource type '%s' are Hub-only, which no resource type of the Orchestration Cluster supports"
+          "the permission types %s on the resource type '%s' are not supported by the Orchestration Cluster"
               .formatted(
-                  hubPermissions.stream().map(Enum::name).sorted().collect(Collectors.toList()),
+                  unsupported.stream().map(Enum::name).sorted().collect(Collectors.toList()),
                   key.resourceType()));
     }
     final var record =
@@ -241,7 +239,7 @@ final class PolicyChangeSetMapper {
     return Optional.of(record);
   }
 
-  /** The mapped delete, or empty when its resource type is Hub-only and so ignored. */
+  /** The mapped delete, or empty when its resource type is not supported and so ignored. */
   private static Optional<PolicyAuthorizationDeleteEntryValue> authorizationDelete(
       final PolicyAuthorizationKey key) {
     final var ownerType = parse(AuthorizationOwnerType.class, "owner type", key.ownerType());
@@ -249,7 +247,7 @@ final class PolicyChangeSetMapper {
         parse(AuthorizationResourceType.class, "resource type", key.resourceType());
     final var matcher =
         parse(AuthorizationResourceMatcher.class, "resource matcher", key.matcher());
-    if (resourceType.isHubOnly()) {
+    if (!resourceType.isSupported()) {
       logIgnored(ownerType, key);
       return Optional.empty();
     }
@@ -271,7 +269,7 @@ final class PolicyChangeSetMapper {
   private static void logIgnored(
       final AuthorizationOwnerType ownerType, final PolicyAuthorizationKey key) {
     LOG.debug(
-        "Ignoring authorization of {} '{}' on Hub-only resource type '{}'",
+        "Ignoring authorization of {} '{}' on resource type '{}', which the Orchestration Cluster does not support",
         ownerType,
         key.ownerId(),
         key.resourceType());

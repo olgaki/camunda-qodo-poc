@@ -27,15 +27,20 @@ import static io.camunda.zeebe.protocol.record.value.AuthorizationResourceType.W
 import static io.camunda.zeebe.protocol.record.value.AuthorizationResourceType.WORKSPACE_MEMBERSHIP;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Arrays;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 final class AuthorizationResourceTypeTest {
 
   @Test
-  void shouldMarkExactlyTheHubTypesAsHubOnly() {
-    assertThat(AuthorizationResourceType.getHubOnlyResourceTypes())
+  void shouldNotSupportTheTypesTheOrchestrationClusterDoesNotUse() {
+    // when a resource type is added to the catalogue, decide whether the Orchestration Cluster
+    // supports it and, if so, add it to AuthorizationResourceType.SUPPORTED
+    assertThat(
+            Arrays.stream(AuthorizationResourceType.values()).filter(type -> !type.isSupported()))
         .containsExactlyInAnyOrder(
+            UNSPECIFIED,
             BUSINESS_VALUE,
             CATALOG,
             CATALOG_ASSET,
@@ -51,33 +56,33 @@ final class AuthorizationResourceTypeTest {
             PROJECT_SNAPSHOT,
             WORKSPACE,
             WORKSPACE_MEMBERSHIP);
-    for (final AuthorizationResourceType value : AuthorizationResourceType.values()) {
-      assertThat(value.isHubOnly())
-          .as("isHubOnly of %s", value)
-          .isEqualTo(AuthorizationResourceType.getHubOnlyResourceTypes().contains(value));
-    }
   }
 
   @Test
-  void shouldExcludeHubOnlyTypesFromUserProvidedTypes() {
+  void shouldProvideExactlyTheSupportedTypesToUsers() {
     assertThat(AuthorizationResourceType.getUserProvidedResourceTypes())
-        .doesNotContainAnyElementsOf(AuthorizationResourceType.getHubOnlyResourceTypes())
-        .doesNotContain(UNSPECIFIED)
-        .contains(PROCESS_DEFINITION, COMPONENT);
+        .allMatch(AuthorizationResourceType::isSupported)
+        .contains(PROCESS_DEFINITION, COMPONENT)
+        .hasSize(
+            (int)
+                Arrays.stream(AuthorizationResourceType.values())
+                    .filter(AuthorizationResourceType::isSupported)
+                    .count());
   }
 
   @Test
-  void shouldExcludeHubOnlyTypesFromResourcePermissionsMap() {
+  void shouldExcludeUnsupportedTypesFromResourcePermissionsMap() {
     assertThat(AuthorizationResourceType.buildResourcePermissionsMap().keySet())
         .doesNotContainAnyElementsOf(
-            AuthorizationResourceType.getHubOnlyResourceTypes().stream()
+            Arrays.stream(AuthorizationResourceType.values())
+                .filter(type -> !type.isSupported())
                 .map(Enum::name)
                 .collect(Collectors.toList()));
   }
 
   @Test
-  void shouldDeriveExactlyTheNewPermissionsAsHubOnly() {
-    assertThat(AuthorizationResourceType.getHubOnlyPermissionTypes())
+  void shouldNotSupportThePermissionsNoSupportedResourceTypeAllows() {
+    assertThat(Arrays.stream(PermissionType.values()).filter(type -> !type.isSupported()))
         .containsExactlyInAnyOrder(
             PermissionType.DEPLOY,
             PermissionType.EXECUTE,

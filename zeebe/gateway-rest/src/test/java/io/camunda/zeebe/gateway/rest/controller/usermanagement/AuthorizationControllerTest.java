@@ -126,7 +126,7 @@ public class AuthorizationControllerTest extends RestControllerTest {
   }
 
   @Test
-  void createAuthorizationShouldRejectHubOnlyResourceType() {
+  void createAuthorizationShouldRejectUnsupportedResourceType() {
     // given
     final var request =
         """
@@ -152,7 +152,7 @@ public class AuthorizationControllerTest extends RestControllerTest {
   }
 
   @Test
-  void createAuthorizationShouldRejectHubOnlyPermissionType() {
+  void createAuthorizationShouldRejectUnsupportedPermissionType() {
     // given
     final var request =
         """
@@ -314,7 +314,7 @@ public class AuthorizationControllerTest extends RestControllerTest {
   }
 
   @Test
-  void updateAuthorizationShouldRejectHubOnlyResourceType() {
+  void updateAuthorizationShouldRejectUnsupportedResourceType() {
     // given
     final var request =
         """
@@ -340,7 +340,7 @@ public class AuthorizationControllerTest extends RestControllerTest {
   }
 
   @Test
-  void updateAuthorizationShouldRejectHubOnlyPermissionType() {
+  void updateAuthorizationShouldRejectUnsupportedPermissionType() {
     // given
     final var request =
         """

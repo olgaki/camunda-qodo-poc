@@ -7,6 +7,10 @@
  */
 package io.camunda.zeebe.protocol.record.value;
 
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
+
 public enum PermissionType {
   ACCESS(true),
 
@@ -88,5 +92,28 @@ public enum PermissionType {
 
   public boolean isReadPermission() {
     return isReadPermission;
+  }
+
+  /**
+   * Returns whether the Orchestration Cluster supports this permission type: at least one resource
+   * type it supports allows it (see {@link AuthorizationResourceType#isSupported()}).
+   */
+  public boolean isSupported() {
+    return Supported.PERMISSION_TYPES.contains(this);
+  }
+
+  /**
+   * Computed on first use, not in this enum's static initializer: it reads {@link
+   * AuthorizationResourceType}, whose constants refer to these ones.
+   */
+  private static final class Supported {
+    private static final Set<PermissionType> PERMISSION_TYPES = compute();
+
+    private static Set<PermissionType> compute() {
+      final Set<PermissionType> supported = EnumSet.noneOf(PermissionType.class);
+      AuthorizationResourceType.getUserProvidedResourceTypes()
+          .forEach(type -> supported.addAll(type.getSupportedPermissionTypes()));
+      return Collections.unmodifiableSet(supported);
+    }
   }
 }
