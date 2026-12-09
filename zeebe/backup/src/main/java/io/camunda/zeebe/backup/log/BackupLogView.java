@@ -290,9 +290,10 @@ public final class BackupLogView {
         return OptionalLong.of(verified.positions().orElseThrow().last());
       }
       if (attempt >= MAX_ATTEMPTS_PER_OBJECT) {
-        throw new BackupLogException(
+        throw BackupLogException.storeFailure(
             "Failed to read the latest position of history %s on partition %d after %d attempts; segment %s was deleted"
-                .formatted(historyId, logId.partitionId(), attempt, latest.object().key()));
+                .formatted(historyId, logId.partitionId(), attempt, latest.object().key()),
+            null);
       }
     }
   }
@@ -489,9 +490,10 @@ public final class BackupLogView {
 
     private void requireAttemptLeft(final int attempt, final Probed object, final String reason) {
       if (attempt >= MAX_ATTEMPTS_PER_OBJECT) {
-        throw new BackupLogException(
+        throw BackupLogException.storeFailure(
             "Failed to read entries from index %d of partition %d after %d attempts; last object %s could not be read because %s"
-                .formatted(nextIndex, logId.partitionId(), attempt, object.object().key(), reason));
+                .formatted(nextIndex, logId.partitionId(), attempt, object.object().key(), reason),
+            null);
       }
     }
 
@@ -582,7 +584,7 @@ public final class BackupLogView {
         throw e;
       } catch (final IOException | RuntimeException e) {
         if (Thread.currentThread().isInterrupted()) {
-          throw new BackupLogException("Interrupted while reading segment " + key, e);
+          throw BackupLogException.storeFailure("Interrupted while reading segment " + key, e);
         }
         // the body stream is closed here, so looking the object up cannot wait for its permit
         if (!reader.exists(key)) {

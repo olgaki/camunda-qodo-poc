@@ -541,7 +541,8 @@ final class BackupLogViewTest {
       // then
       assertThat(streamed).containsExactlyElementsOf(log.subList(0, 10));
       assertThatThrownBy(() -> streamRange(view, H0, 1, 20))
-          .isInstanceOf(BackupLogException.class)
+          .isInstanceOfSatisfying(
+              BackupLogException.class, e -> assertThat(e.isStoreFailure()).isFalse())
           .hasMessageContaining(corruptKey + " has a corrupt footer");
     }
 
@@ -741,7 +742,8 @@ final class BackupLogViewTest {
 
       // when / then
       assertThatThrownBy(() -> streamRange(view(), H0, 1, 10))
-          .isInstanceOf(BackupLogException.class)
+          .isInstanceOfSatisfying(
+              BackupLogException.class, e -> assertThat(e.isStoreFailure()).isTrue())
           .hasMessageContaining("after 5 attempt(s)");
       assertThat(store.listCalls()).isEqualTo(RetryingObjectReader.MAX_ATTEMPTS);
     }
