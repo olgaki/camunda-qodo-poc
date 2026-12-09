@@ -25,12 +25,8 @@ import java.util.stream.StreamSupport;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 
 @MultiDbTest
-// RDBMS does not read cases yet. Remove this annotation once
-// https://github.com/camunda/camunda/issues/66836 lands.
-@DisabledIfSystemProperty(named = "test.integration.camunda.database.type", matches = "rdbms.*$")
 class CaseSearchIT {
 
   // The raw HTTP search helper is temporary. Replace it with the Java client case search, which
