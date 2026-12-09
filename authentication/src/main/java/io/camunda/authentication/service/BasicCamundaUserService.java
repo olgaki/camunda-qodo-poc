@@ -21,7 +21,6 @@ import io.camunda.spring.utils.ConditionalOnSecondaryStorageEnabled;
 import io.camunda.spring.utils.PhysicalTenantContext;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
@@ -49,10 +48,8 @@ public class BasicCamundaUserService implements CamundaUserPort {
     if (!authenticationProvider.hasAuthentication()) {
       return null;
     }
-    return Optional.of(authenticationProvider.getCamundaAuthentication())
-        .filter(a -> !a.isAnonymous())
-        .map(this::getCurrentUser)
-        .orElse(null);
+    final var authentication = authenticationProvider.getCamundaAuthentication();
+    return authentication.isAnonymous() ? null : getCurrentUser(authentication);
   }
 
   @Override
