@@ -49,8 +49,68 @@ public record UserTaskEntity(
     Map<String, String> customHeaders,
     @Nullable Integer priority,
     Set<String> tags,
-    boolean isSuspended)
+    boolean isSuspended,
+    // the effective value of the variables requested with UserTaskQuery#includeVariables, set by
+    // UserTaskServices. Null when none were requested; empty when none of the names was found.
+    @Nullable List<VariableEntity> variables)
     implements TenantOwnedEntity {
+
+  public UserTaskEntity(
+      final Long userTaskKey,
+      final String elementId,
+      final @Nullable String name,
+      final String processDefinitionId,
+      final @Nullable String processName,
+      final OffsetDateTime creationDate,
+      final @Nullable OffsetDateTime completionDate,
+      final @Nullable String assignee,
+      final UserTaskState state,
+      final @Nullable Long formKey,
+      final Long processDefinitionKey,
+      final Long processInstanceKey,
+      final @Nullable Long rootProcessInstanceKey,
+      final @Nullable String businessId,
+      final Long elementInstanceKey,
+      final String tenantId,
+      final @Nullable OffsetDateTime dueDate,
+      final @Nullable OffsetDateTime followUpDate,
+      final List<String> candidateGroups,
+      final List<String> candidateUsers,
+      final @Nullable String externalFormReference,
+      final @Nullable Integer processDefinitionVersion,
+      final Map<String, String> customHeaders,
+      final @Nullable Integer priority,
+      final Set<String> tags,
+      final boolean isSuspended) {
+    this(
+        userTaskKey,
+        elementId,
+        name,
+        processDefinitionId,
+        processName,
+        creationDate,
+        completionDate,
+        assignee,
+        state,
+        formKey,
+        processDefinitionKey,
+        processInstanceKey,
+        rootProcessInstanceKey,
+        businessId,
+        elementInstanceKey,
+        tenantId,
+        dueDate,
+        followUpDate,
+        candidateGroups,
+        candidateUsers,
+        externalFormReference,
+        processDefinitionVersion,
+        customHeaders,
+        priority,
+        tags,
+        isSuspended,
+        null);
+  }
 
   public UserTaskEntity {
     Objects.requireNonNull(userTaskKey, "userTaskKey");
@@ -98,7 +158,8 @@ public record UserTaskEntity(
         customHeaders,
         priority,
         tags,
-        isSuspended);
+        isSuspended,
+        variables);
   }
 
   public UserTaskEntity withProcessName(final String newProcessName) {
@@ -128,7 +189,8 @@ public record UserTaskEntity(
         customHeaders,
         priority,
         tags,
-        isSuspended);
+        isSuspended,
+        variables);
   }
 
   public UserTaskEntity withProcessDefinitionVersion(
@@ -159,7 +221,39 @@ public record UserTaskEntity(
         customHeaders,
         priority,
         tags,
-        isSuspended);
+        isSuspended,
+        variables);
+  }
+
+  public UserTaskEntity withVariables(final @Nullable List<VariableEntity> newVariables) {
+    return new UserTaskEntity(
+        userTaskKey,
+        elementId,
+        name,
+        processDefinitionId,
+        processName,
+        creationDate,
+        completionDate,
+        assignee,
+        state,
+        formKey,
+        processDefinitionKey,
+        processInstanceKey,
+        rootProcessInstanceKey,
+        businessId,
+        elementInstanceKey,
+        tenantId,
+        dueDate,
+        followUpDate,
+        candidateGroups,
+        candidateUsers,
+        externalFormReference,
+        processDefinitionVersion,
+        customHeaders,
+        priority,
+        tags,
+        isSuspended,
+        newVariables);
   }
 
   public boolean hasName() {

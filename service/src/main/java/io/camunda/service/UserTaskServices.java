@@ -8,6 +8,7 @@
 package io.camunda.service;
 
 import static io.camunda.search.query.SearchQueryBuilders.auditLogSearchQuery;
+import static io.camunda.search.query.SearchQueryBuilders.flownodeInstanceSearchQuery;
 import static io.camunda.search.query.SearchQueryBuilders.userTaskSearchQuery;
 import static io.camunda.search.query.SearchQueryBuilders.variableSearchQuery;
 import static io.camunda.service.authorization.Authorizations.PROCESS_DEFINITION_READ_USER_TASK_AUTHORIZATION;
@@ -47,6 +48,7 @@ import io.camunda.zeebe.protocol.record.intent.UserTaskIntent;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,6 +58,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 
 public final class UserTaskServices
     extends SearchQueryService<UserTaskServices, UserTaskQuery, UserTaskEntity> {
@@ -148,7 +151,111 @@ public final class UserTaskServices
         executeSearchRequest(
             () -> userTaskSearchClient.withSecurityContext(securityContext).searchUserTasks(query));
 
-    return toCacheEnrichedResult(result);
+    return withEffectiveVariables(toCacheEnrichedResult(result), query.includeVariables());
+  }
+
+  /**
+   * Resolves the effective value of the requested variables for every task of the page, with a
+   * fixed number of store queries whatever the page size: the tree paths of the tasks' element
+   * instances, then the variables with the requested names on any of those scopes. Per task, the
+   * innermost scope wins, as in {@link #searchUserTaskEffectiveVariables}.
+   *
+   * <p>Only the tasks the search returned are read, so tenant and task authorizations already hold
+   * and the two extra queries run unauthenticated, like the single-task variant. Only the stored
+   * preview of each value is read, never the full value.
+   */
+  private SearchQueryResult<UserTaskEntity> withEffectiveVariables(
+      final SearchQueryResult<UserTaskEntity> result, final List<String> names) {
+    if (names.isEmpty() || result.items().isEmpty()) {
+      return result;
+    }
+
+    final var scopesByTask = scopesByUserTask(result.items());
+    final var allScopes = scopesByTask.values().stream().flatMap(List::stream).distinct().toList();
+    final var variables =
+        executeSearchRequest(
+                () ->
+                    variableServices.search(
+                        variableSearchQuery(
+                            q ->
+                                q.filter(f -> f.scopeKeys(allScopes).names(names))
+                                    .resultConfig(r -> r.includeFullValue(false))
+                                    .unlimited()),
+                        CamundaAuthentication.anonymous()))
+            .items();
+
+    final var requestOrder = new HashMap<String, Integer>();
+    names.forEach(name -> requestOrder.putIfAbsent(name, requestOrder.size()));
+    // a store with a case-insensitive collation also returns "City" for the name "city"
+    final var variablesByScope =
+        variables.stream()
+            .filter(v -> requestOrder.containsKey(v.name()))
+            .collect(Collectors.groupingBy(VariableEntity::scopeKey));
+
+    return result.withItems(
+        result.items().stream()
+            .map(
+                task -> {
+                  final var scopes = scopesByTask.get(task.userTaskKey());
+                  final var inScope =
+                      scopes.stream()
+                          .flatMap(
+                              scope -> variablesByScope.getOrDefault(scope, List.of()).stream())
+                          .toList();
+                  return task.withVariables(
+                      deduplicateVariablesByScope(inScope, scopes).stream()
+                          .sorted(Comparator.comparingInt(v -> requestOrder.get(v.name())))
+                          .toList());
+                })
+            .toList());
+  }
+
+  /** The scope keys of each task, from the root process instance down to the task itself. */
+  private Map<Long, List<Long>> scopesByUserTask(final List<UserTaskEntity> tasks) {
+    final var elementInstanceKeys =
+        tasks.stream().map(UserTaskEntity::elementInstanceKey).distinct().toList();
+    final var treePaths = new HashMap<Long, String>();
+    executeSearchRequest(
+            () ->
+                elementInstanceServices.search(
+                    flownodeInstanceSearchQuery(
+                        q ->
+                            q.filter(f -> f.flowNodeInstanceKeys(elementInstanceKeys)).unlimited()),
+                    CamundaAuthentication.anonymous()))
+        .items()
+        .forEach(
+            instance -> {
+              if (instance.treePath() != null) {
+                treePaths.put(instance.flowNodeInstanceKey(), instance.treePath());
+              }
+            });
+
+    final var scopes = new HashMap<Long, List<Long>>();
+    for (final var task : tasks) {
+      final var parsed = parseScopes(treePaths.get(task.elementInstanceKey()));
+      scopes.put(
+          task.userTaskKey(),
+          // the element instance is not exported yet, or its path is unusable: the task and its
+          // process instance are the only scopes we can be sure of
+          parsed != null ? parsed : List.of(task.processInstanceKey(), task.elementInstanceKey()));
+    }
+    return scopes;
+  }
+
+  /**
+   * The keys of a tree path such as {@code 1/2/3}, or null when there is none or it is not made of
+   * plain keys (a very deep path can be stored in the prefixed form, e.g. {@code PI_1/FNI_3}).
+   * Falling back for that task keeps one unusable path from failing the whole page.
+   */
+  private static @Nullable List<Long> parseScopes(final @Nullable String treePath) {
+    if (treePath == null) {
+      return null;
+    }
+    try {
+      return Arrays.stream(treePath.split("/")).map(Long::valueOf).toList();
+    } catch (final NumberFormatException e) {
+      return null;
+    }
   }
 
   private SearchQueryResult<UserTaskEntity> toCacheEnrichedResult(
