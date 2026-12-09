@@ -42,6 +42,7 @@ import java.io.InterruptedIOException;
 import java.io.UncheckedIOException;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -232,6 +233,31 @@ final class BackupLogViewTest {
 
       // then
       assertThat(selected).map(SnapshotManifest::snapshotId).contains("10-1-10-10");
+    }
+
+    @Test
+    void shouldJudgeNamedSnapshotsBySelectionRules() {
+      // given
+      putRoot(memory, H0);
+      putFork(memory, H1, H0, 100);
+      final var parentBeforeFork = manifest("90-1-90-90", 90, Optional.of(H0));
+      final var parentPastFork = manifest("101-1-101-101", 101, Optional.of(H0));
+      final var childBeforeFork = manifest("99-1-99-99", 99, Optional.of(H1));
+      final var untaggedOnFork = manifest("150-1-150-150", 150, Optional.empty());
+
+      // when / then
+      assertThat(view().isEligibleSnapshot(LOG_ID, H1, parentBeforeFork, 1_000)).isTrue();
+      assertThat(view().isEligibleSnapshot(LOG_ID, H1, parentBeforeFork, 90)).isFalse();
+      assertThat(view().isEligibleSnapshot(LOG_ID, H1, parentPastFork, 1_000)).isFalse();
+      assertThat(view().isEligibleSnapshot(LOG_ID, H1, childBeforeFork, 1_000)).isFalse();
+      assertThat(view().isEligibleSnapshot(LOG_ID, H1, untaggedOnFork, 1_000)).isFalse();
+      assertThat(view().isEligibleSnapshot(LOG_ID, H0, untaggedOnFork, 1_000)).isTrue();
+    }
+
+    private static SnapshotManifest manifest(
+        final String snapshotId, final long index, final Optional<UUID> historyId) {
+      return new SnapshotManifest(
+          snapshotId, index, 1, index, index, index, index, historyId, Instant.EPOCH, List.of());
     }
   }
 
