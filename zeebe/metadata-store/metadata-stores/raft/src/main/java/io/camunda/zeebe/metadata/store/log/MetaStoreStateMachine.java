@@ -10,6 +10,7 @@ package io.camunda.zeebe.metadata.store.log;
 import io.atomix.raft.RaftCommitListener;
 import io.atomix.raft.storage.log.IndexedRaftLogEntry;
 import io.atomix.raft.storage.log.RaftLogReader;
+import io.camunda.zeebe.metadata.store.api.ClusterMetadataStoreException;
 import io.camunda.zeebe.metadata.store.api.ClusterMetadataStoreException.StoreClosedException;
 import io.camunda.zeebe.metadata.store.api.ClusterMetadataStoreException.ViewStalledException;
 import io.camunda.zeebe.metadata.store.api.Subscription.CloseReason;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import org.agrona.concurrent.UnsafeBuffer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -53,7 +55,7 @@ public final class MetaStoreStateMachine extends Actor {
   private final WatchRegistry watches;
   private final TreeMap<Long, List<CompletableActorFuture<Void>>> waiters = new TreeMap<>();
 
-  private final Set<CompletableActorFuture<Void>> pending = ConcurrentHashMap.newKeySet();
+  private final Set<CompletableActorFuture<?>> pending = ConcurrentHashMap.newKeySet();
   private volatile boolean closed;
   private volatile StoreState state = StoreState.empty();
   private volatile long appliedIndex;
@@ -70,6 +72,11 @@ public final class MetaStoreStateMachine extends Actor {
   /** The state after the last applied entry; safe to read from any thread. */
   public StoreState state() {
     return state;
+  }
+
+  /** Whether the machine closed, after which every call to it fails. */
+  public boolean isClosed() {
+    return closed;
   }
 
   /** The Raft index of the last entry that was applied, 0 before the first. */
@@ -127,6 +134,35 @@ public final class MetaStoreStateMachine extends Actor {
     return future;
   }
 
+  /**
+   * Reads the published state on the actor of the machine, so that the read is ordered after every
+   * registration of a watch that the caller made before it. Fails with a {@link
+   * ViewStalledException} if the machine cannot apply the log, with a {@link StoreClosedException}
+   * if it closes first, and with the {@link ClusterMetadataStoreException} that the reader throws.
+   */
+  public <T> ActorFuture<T> read(final Function<StoreState, T> reader) {
+    final var future = new CompletableActorFuture<T>();
+    pending.add(future);
+    future.onComplete((ignored, error) -> pending.remove(future), Runnable::run);
+    if (closed) {
+      failClosed(future);
+      return future;
+    }
+    actor.run(
+        () -> {
+          if (stalled != null) {
+            future.completeExceptionally(stalled);
+            return;
+          }
+          try {
+            future.complete(reader.apply(state));
+          } catch (final ClusterMetadataStoreException e) {
+            future.completeExceptionally(e);
+          }
+        });
+    return future;
+  }
+
   @Override
   protected void onActorStarting() {
     reader = log.openReader();
@@ -157,7 +193,7 @@ public final class MetaStoreStateMachine extends Actor {
    * Fails the request, if no one else has: the closing and a caller that sees the flag compete for
    * it, and a future must not be completed twice.
    */
-  private void failClosed(final CompletableActorFuture<Void> future) {
+  private void failClosed(final CompletableActorFuture<?> future) {
     if (pending.remove(future)) {
       future.completeExceptionally(
           new StoreClosedException("Expected the store to be open, but it is closed"));

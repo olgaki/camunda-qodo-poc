@@ -8,7 +8,9 @@
 package io.camunda.zeebe.metadata.store.log;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.camunda.zeebe.metadata.store.api.ClusterMetadataStoreException.NamespaceNotFoundException;
 import io.camunda.zeebe.metadata.store.api.ClusterMetadataStoreException.StoreClosedException;
 import io.camunda.zeebe.metadata.store.api.ClusterMetadataStoreException.ViewStalledException;
 import io.camunda.zeebe.metadata.store.api.KeyEvent;
@@ -401,6 +403,69 @@ final class MetaStoreStateMachineTest {
     assertThat(started.getException()).isInstanceOf(ViewStalledException.class);
     assertThat(machine.state().exists(CONFIG)).isFalse();
   }
+
+  @Test
+  void shouldReadThePublishedStateOnTheActor() {
+    // given
+    final var machine = start(log);
+    log.commit(log.append(create(CONFIG, put("a", ONE))));
+    scheduler.workUntilDone();
+
+    // when
+    final var read = machine.read(state -> state.get(key("a")));
+    scheduler.workUntilDone();
+
+    // then
+    assertThat(read).isDone();
+    assertThat(read.join()).hasValueSatisfying(v -> assertThat(v.current()).isEqualTo(ONE));
+  }
+
+  @Test
+  void shouldFailAReadWithTheErrorOfTheReader() {
+    // given
+    final var machine = start(log);
+
+    // when a key of a namespace that does not exist is read
+    final var read = machine.read(state -> state.get(key("a")));
+    scheduler.workUntilDone();
+
+    // then the error is the caller's, and the machine goes on
+    assertThatThrownBy(read::join).hasRootCauseInstanceOf(NamespaceNotFoundException.class);
+    final var next = machine.read(state -> state.exists(CONFIG));
+    scheduler.workUntilDone();
+    assertThat(next.join()).isFalse();
+  }
+
+  @Test
+  void shouldFailAReadWhenTheMachineIsStalled() {
+    // given an entry that cannot be applied
+    final var machine = start(log);
+    log.commit(log.append(new byte[] {1, 2, 3}));
+    scheduler.workUntilDone();
+
+    // when
+    final var read = machine.read(state -> state.exists(CONFIG));
+    scheduler.workUntilDone();
+
+    // then
+    assertThatThrownBy(read::join).hasCauseInstanceOf(ViewStalledException.class);
+  }
+
+  @Test
+  void shouldFailAReadAfterTheMachineClosed() {
+    // given
+    final var machine = start(log);
+    machine.closeAsync();
+    scheduler.workUntilDone();
+
+    // when
+    final var read = machine.read(state -> state.exists(CONFIG));
+    scheduler.workUntilDone();
+
+    // then
+    assertThatThrownBy(read::join).hasRootCauseInstanceOf(StoreClosedException.class);
+  }
+
   private MetaStoreStateMachine start(final FakeCommittedLog log) {
     final var machine = new MetaStoreStateMachine(log);
     scheduler.submitActor(machine);
