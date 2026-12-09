@@ -8,6 +8,7 @@
 package io.camunda.zeebe.it.cluster.backup;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import io.camunda.client.CamundaClient;
@@ -219,6 +220,25 @@ final class MarkerRestoreSupport {
       restoreApp.start();
     }
     broker.start().awaitCompleteTopology(broker.unifiedConfig());
+  }
+
+  /**
+   * Asserts that exactly the expected instances survive the restore, and that the instances created
+   * after the restore point do not: cancelling them is rejected, which the restored partition only
+   * decides after replaying all its restored records.
+   */
+  static void assertOnlyInstancesRestored(
+      final TestStandaloneBroker broker,
+      final Collection<Long> expectedInstances,
+      final Collection<Long> discardedInstances) {
+    assertOnlyInstancesRestored(broker, expectedInstances);
+    try (final var client = broker.newClientBuilder().build()) {
+      for (final long instanceKey : discardedInstances) {
+        assertThatThrownBy(() -> client.newCancelInstanceCommand(instanceKey).send().join())
+            .describedAs("instance %d was created after the restore point", instanceKey)
+            .hasMessageContaining("NOT_FOUND");
+      }
+    }
   }
 
   static void assertOnlyInstancesRestored(
