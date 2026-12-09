@@ -30,10 +30,6 @@ orchestration:
         # Like endurance / soak tests  but not for our maximum stress tests, where we want to push the system to the limits and consistency checks might cause too much overhead.
         zeebe.broker.experimental.consistencyChecks.enablePreconditions: "true"
         zeebe.broker.experimental.consistencyChecks.enableForeignKeyChecks: "true"
-        # CUSTOMIZATION: the table row count metric is off by default because every refresh runs one
-        # catalog query per table, physical tenant and node, which loads the database for little
-        # value in normal deployments. Benchmarks analyse it, so the load tests turn it on.
-        camunda.data.secondary-storage.rdbms.metrics.tableRowCountEnabled: "true"
         # CUSTOMIZATION: cleanup batch sizes, queue size and TTL are tuned for the load tests.
         # History cleanup adjust batch sizes
         camunda.data.secondary-storage.rdbms.history.historyCleanupBatchSize: 100000
