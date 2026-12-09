@@ -230,6 +230,22 @@ public class CaseFilterIT {
     assertThat(result.total()).isZero();
   }
 
+  @TestTemplate
+  public void shouldIgnoreStageFilterWithoutOperations(
+      final CamundaRdbmsTestApplication testApplication) {
+    // given a case without any stage
+    final var rdbmsWriters = testApplication.getRdbmsService().createWriter(PARTITION_ID);
+    final var reader = testApplication.getRdbmsService().getCaseReader();
+    final var tenantId = "tenant-" + nextStringId();
+    final var caseModel = createAndSaveCase(rdbmsWriters, b -> b.tenantId(tenantId));
+
+    // when
+    final var result = search(reader, f -> f.tenantIds(tenantId).stages(s -> s));
+
+    // then the empty stage filter does not narrow the search
+    assertThat(result.items()).extracting(CaseEntity::caseKey).containsExactly(caseModel.caseKey());
+  }
+
   private static SearchQueryResult<CaseEntity> search(
       final CaseDbReader reader,
       final Function<CaseFilter.Builder, ObjectBuilder<CaseFilter>> filter) {

@@ -191,8 +191,8 @@
       </foreach>
     </if>
     <!-- Stage filters: one EXISTS each, element id and state match the same stage row -->
-    <if test="filter.stageFilters != null and !filter.stageFilters.isEmpty()">
-      <foreach collection="filter.stageFilters" item="stageFilter" open="AND (" separator=" AND "
+    <if test="!filter.nonEmptyStageFilters().isEmpty()">
+      <foreach collection="filter.nonEmptyStageFilters()" item="stageFilter" open="AND (" separator=" AND "
         close=")">
         EXISTS (
           SELECT 1
