@@ -21,6 +21,8 @@ import static io.camunda.zeebe.journal.file.SegmentedJournal.ASQN_IGNORE;
 import io.camunda.zeebe.journal.JournalReader;
 import io.camunda.zeebe.journal.JournalRecord;
 import java.util.NoSuchElementException;
+import java.util.function.IntConsumer;
+import org.jspecify.annotations.Nullable;
 
 class SegmentedJournalReader implements JournalReader {
 
@@ -31,6 +33,8 @@ class SegmentedJournalReader implements JournalReader {
   private SegmentReader currentReader;
   private final JournalMetrics metrics;
   private final boolean readsConcurrently;
+  private int readPacerChunkBytes;
+  private @Nullable IntConsumer readPacer;
 
   /**
    * The index a truncation deleted after, set by the truncating thread and applied by this reader's
@@ -202,6 +206,54 @@ class SegmentedJournalReader implements JournalReader {
   }
 
   @Override
+  public long bytesUntilIndex(final long inclusiveEndIndex) {
+    if (inclusiveEndIndex == Long.MAX_VALUE) {
+      return bytesUntilEnd();
+    }
+    final var stamp = journal.acquireReadlock();
+    try {
+      if (getNextIndex() > inclusiveEndIndex || !currentSegment.isOpen()) {
+        return 0L;
+      }
+      long bytes = 0L;
+      Segment segment = currentSegment;
+      long startOffset = currentReader.getOffsetInSegment();
+      while (segment != null) {
+        final Segment next = journal.getNextSegment(segment.index());
+        if (next != null && next.index() <= inclusiveEndIndex) {
+          bytes += Math.max(0L, (long) segment.appendedBytes() - startOffset);
+          segment = next;
+          startOffset = 0L;
+        } else {
+          final long endOffset = offsetAfterIndex(segment, inclusiveEndIndex);
+          bytes += Math.max(0L, endOffset - startOffset);
+          break;
+        }
+      }
+      return Math.max(0L, bytes);
+    } finally {
+      journal.releaseReadlock(stamp);
+    }
+  }
+
+  @Override
+  public void setReadPacer(final int chunkSizeBytes, final @Nullable IntConsumer beforeChunkRead) {
+    readPacerChunkBytes = chunkSizeBytes;
+    readPacer = beforeChunkRead;
+    currentReader.setReadPacer(chunkSizeBytes, beforeChunkRead);
+  }
+
+  private static long offsetAfterIndex(final Segment segment, final long inclusiveEndIndex) {
+    final SegmentReader probe = segment.createReader();
+    try {
+      probe.seek(inclusiveEndIndex + 1L);
+      return probe.getOffsetInSegment();
+    } finally {
+      probe.close();
+    }
+  }
+
+  @Override
   public void close() {
     currentReader.close();
     journal.closeReader(this);
@@ -324,5 +376,8 @@ class SegmentedJournalReader implements JournalReader {
     currentReader.close();
     currentSegment = nextSegment;
     currentReader = currentSegment.createReader();
+    if (readPacer != null) {
+      currentReader.setReadPacer(readPacerChunkBytes, readPacer);
+    }
   }
 }
