@@ -7,6 +7,7 @@
  */
 package io.camunda.zeebe.backup.upload;
 
+import io.camunda.zeebe.backup.api.ForwardingObjectStore;
 import io.camunda.zeebe.backup.api.ObjectStore;
 import io.camunda.zeebe.backup.api.StoredObject;
 import io.camunda.zeebe.backup.segment.LogId;
@@ -100,8 +101,12 @@ public final class SnapshotArchive {
   }
 
   private static OperationCoordinator coordinatorFor(final ObjectStore store) {
+    ObjectStore root = store;
+    while (root instanceof final ForwardingObjectStore forwarding) {
+      root = forwarding.delegate();
+    }
     synchronized (COORDINATORS) {
-      return COORDINATORS.computeIfAbsent(store, ignored -> new OperationCoordinator());
+      return COORDINATORS.computeIfAbsent(root, ignored -> new OperationCoordinator());
     }
   }
 
