@@ -20,6 +20,15 @@ public enum DataDeletionMode {
   /** Purges the full cluster state after each test (default). */
   CLUSTER_PURGE,
 
+  /**
+   * Cancels the active process instances that were started during the test case. Other data, such
+   * as deployed resources, remains in the runtime. Use this mode if the runtime doesn't allow to
+   * purge the cluster, for example, a remote runtime like Camunda 8 Run or SaaS.
+   *
+   * <p>Child process instances are cancelled together with their root process instance.
+   */
+  CANCEL_PROCESS_INSTANCES,
+
   /** Skips runtime data deletion after each test. */
   NONE
 }
