@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.within;
 import io.camunda.zeebe.scheduler.CpuBudgetGate;
 import io.camunda.zeebe.scheduler.cpu.CpuBudgetMetrics.PoolMetrics;
 import io.camunda.zeebe.scheduler.cpu.ThreadGroupCpuSampler.Registration;
+import io.camunda.zeebe.scheduler.cpu.ThreadGroupCpuSampler.Target;
 import io.camunda.zeebe.util.micrometer.PartitionKeyNames;
 import io.micrometer.core.instrument.Meter.Type;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -58,7 +59,8 @@ final class CpuBudgetMetricsTest {
     poolMetrics.setLimitCpus(0.5);
     metrics.reconcile(Map.of(TENANT, poolMetrics));
     sampler.publishRegistrations(
-        Map.of(TENANT, new Registration(group, 0.5, 1, new CpuBudgetGate(), poolMetrics)));
+        Map.of(
+            TENANT, new Registration(new Target(group, 1, new CpuBudgetGate()), 0.5, poolMetrics)));
     sampler.sampleAndApplyRegistrations();
 
     // when - period 1: open, burns 150 ms CPU against 50 ms budget -> 100 ms debt generated
@@ -112,7 +114,8 @@ final class CpuBudgetMetricsTest {
     poolMetrics.setLimitCpus(0.5);
     metrics.reconcile(Map.of(TENANT, poolMetrics));
     sampler.publishRegistrations(
-        Map.of(TENANT, new Registration(group, 0.5, 1, new CpuBudgetGate(), poolMetrics)));
+        Map.of(
+            TENANT, new Registration(new Target(group, 1, new CpuBudgetGate()), 0.5, poolMetrics)));
     sampler.sampleAndApplyRegistrations();
 
     // when - period 1 pins debt at 500 ms (650 ms used - 50 ms budget = 600 ms overshoot)
@@ -136,7 +139,8 @@ final class CpuBudgetMetricsTest {
     poolMetrics.setLimitCpus(1.0);
     metrics.reconcile(Map.of(TENANT, poolMetrics));
     sampler.publishRegistrations(
-        Map.of(TENANT, new Registration(group, 1.0, 1, new CpuBudgetGate(), poolMetrics)));
+        Map.of(
+            TENANT, new Registration(new Target(group, 1, new CpuBudgetGate()), 1.0, poolMetrics)));
     sampler.sampleAndApplyRegistrations();
 
     // when - enter debt, then next sample fires late after 250 ms
