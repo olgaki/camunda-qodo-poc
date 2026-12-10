@@ -254,6 +254,7 @@ public final class ZeebePartitionFactory {
     context.setDynamicPartitionConfig(initialPartitionConfig);
     context.setClusterConfigurationService(clusterConfigurationService);
     context.setBackupCompressor(backupCompressor);
+    context.setBackupFormatGate(BackupServiceTransitionStep.streamingBackupFormatGate(context));
 
     final PartitionTransition newTransitionBehavior =
         new PartitionTransitionImpl(generateTransitionSteps());
