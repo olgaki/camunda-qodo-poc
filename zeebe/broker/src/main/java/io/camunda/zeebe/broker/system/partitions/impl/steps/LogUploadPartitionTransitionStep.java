@@ -9,10 +9,8 @@ package io.camunda.zeebe.broker.system.partitions.impl.steps;
 
 import io.atomix.raft.RaftServer.Role;
 import io.camunda.zeebe.backup.api.BackupStore;
-import io.camunda.zeebe.backup.api.ObjectStore;
 import io.camunda.zeebe.backup.common.BackupCompressor;
 import io.camunda.zeebe.backup.common.BackupReadRateLimiter;
-import io.camunda.zeebe.backup.common.TracingObjectStore;
 import io.camunda.zeebe.backup.metrics.MeteredObjectStore;
 import io.camunda.zeebe.backup.processing.state.DbCheckpointState;
 import io.camunda.zeebe.backup.upload.DeterministicHistorySupplier;
@@ -26,16 +24,13 @@ import io.camunda.zeebe.journal.JournalReader;
 import io.camunda.zeebe.scheduler.SchedulingHints;
 import io.camunda.zeebe.scheduler.future.ActorFuture;
 import io.camunda.zeebe.scheduler.future.CompletableActorFuture;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
-import io.opentelemetry.api.OpenTelemetry;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -104,7 +99,9 @@ public final class LogUploadPartitionTransitionStep implements PartitionTransiti
     final var meterRegistry = context.getPartitionTransitionMeterRegistry();
     final LayeredObjectStore objectStore;
     try {
-      objectStore = LayeredObjectStore.open(backupStore, meterRegistry, context.getOpenTelemetry());
+      objectStore =
+          LayeredObjectStore.open(
+              backupStore, meterRegistry, context.getOpenTelemetry(), METRIC_TAGS);
     } catch (final UnsupportedOperationException e) {
       LOG.warn(
           "Skipping continuous log uploader on partition {}: backup store does not expose an ObjectStore",
@@ -262,33 +259,6 @@ public final class LogUploadPartitionTransitionStep implements PartitionTransiti
       store.close();
     } catch (final RuntimeException e) {
       LOG.debug("Failed to close MeteredObjectStore after failed actor startup", e);
-    }
-  }
-
-  /**
-   * The partition's view of the shared object store for log uploads: {@link MeteredObjectStore} and
-   * {@link TracingObjectStore} are placed inside the store's own concurrency limiting via {@link
-   * BackupStore#objectStore(io.camunda.zeebe.backup.api.ObjectStoreLayer)}, so metrics measure
-   * backend latency without permit wait. {@link #metrics()} only owns the partition's meters;
-   * closing it never closes the store shared by the physical tenant.
-   */
-  record LayeredObjectStore(ObjectStore store, MeteredObjectStore metrics) {
-
-    static LayeredObjectStore open(
-        final BackupStore backupStore,
-        final MeterRegistry meterRegistry,
-        final OpenTelemetry openTelemetry) {
-      final var metered = new AtomicReference<MeteredObjectStore>();
-      final ObjectStore store =
-          backupStore.objectStore(
-              raw -> {
-                final var meteredStore = new MeteredObjectStore(raw, meterRegistry, METRIC_TAGS);
-                metered.set(meteredStore);
-                return new TracingObjectStore(meteredStore, openTelemetry);
-              });
-      return new LayeredObjectStore(
-          store,
-          Objects.requireNonNull(metered.get(), "Expected the backup store to apply the layer"));
     }
   }
 }
