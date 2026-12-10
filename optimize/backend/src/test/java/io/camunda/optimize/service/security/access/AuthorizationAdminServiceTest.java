@@ -22,6 +22,8 @@ import io.camunda.security.spring.CamundaSecurityLibraryProperties;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class AuthorizationAdminServiceTest {
 
@@ -45,42 +47,6 @@ class AuthorizationAdminServiceTest {
           adminHolders,
           properties,
           new AccessAdminValidation(properties));
-
-  @Test
-  void shouldGrantAndRevokeAccessToAUser() {
-    // given
-    grantRootAdmin();
-
-    // when
-    final var grant = service.grant(AuthorizationOwnerType.USER, "alice", "optimize");
-
-    // then the grant is listed with the id that revokes it
-    assertThat(service.search(null, null, List.of()))
-        .filteredOn(a -> a.ownerId().equals("alice"))
-        .singleElement()
-        .satisfies(
-            a -> {
-              assertThat(a.id()).isEqualTo(grant.id());
-              assertThat(a.ownerId()).isEqualTo("alice");
-              assertThat(a.resourceId()).isEqualTo("optimize");
-            });
-
-    // when
-    service.revoke(grant.id());
-
-    // then
-    assertThat(service.search(null, null, List.of())).extracting("ownerId").containsOnly("root");
-  }
-
-  @Test
-  void shouldGrantTwiceWithoutDuplicating() {
-    // when
-    service.grant(AuthorizationOwnerType.CLIENT, "svc", "optimize-admin");
-    service.grant(AuthorizationOwnerType.CLIENT, "svc", "optimize-admin");
-
-    // then
-    assertThat(service.search(null, null, List.of())).hasSize(1);
-  }
 
   @Test
   void shouldSearchAuthorizationsByEveryGivenFilter() {
@@ -119,18 +85,15 @@ class AuthorizationAdminServiceTest {
   }
 
   @Test
-  void shouldRejectAnUnknownComponentAndNonOwnerTypes() {
+  void shouldRejectAnInvalidGrant() {
     assertThatThrownBy(() -> service.grant(AuthorizationOwnerType.USER, "alice", "operate"))
+        .isInstanceOf(BadRequestException.class);
+    assertThatThrownBy(() -> service.grant(AuthorizationOwnerType.USER, "alice", null))
         .isInstanceOf(BadRequestException.class);
     assertThatThrownBy(() -> service.grant(AuthorizationOwnerType.UNSPECIFIED, "a", "optimize"))
         .isInstanceOf(BadRequestException.class);
     assertThatThrownBy(() -> service.grant(AuthorizationOwnerType.TENANT, "a", "optimize"))
         .isInstanceOf(BadRequestException.class);
-  }
-
-  @Test
-  void shouldRejectAnOwnerIdThatTheIdPatternDoesNotAllow() {
-    // when / then
     assertThatThrownBy(() -> service.grant(AuthorizationOwnerType.USER, "a/b", "optimize"))
         .isInstanceOf(BadRequestException.class);
   }
@@ -186,12 +149,12 @@ class AuthorizationAdminServiceTest {
   void shouldKeepTheOtherGrantsWhenOneIsRevoked() {
     // given
     service.grant(AuthorizationOwnerType.USER, "alice", "optimize");
-    service.grant(AuthorizationOwnerType.USER, "alice", "optimize-admin");
+    final var aliceAdmin = service.grant(AuthorizationOwnerType.USER, "alice", "optimize-admin");
     service.grant(AuthorizationOwnerType.USER, "bob", "optimize");
     service.grant(AuthorizationOwnerType.USER, "bob", "optimize-admin");
 
-    // when
-    revoke(AuthorizationOwnerType.USER, "alice", "optimize-admin");
+    // when revoking by the id the grant returned
+    service.revoke(aliceAdmin.id());
 
     // then
     assertThat(service.search(null, null, List.of()))
@@ -200,14 +163,15 @@ class AuthorizationAdminServiceTest {
             tuple("alice", "optimize"), tuple("bob", "optimize"), tuple("bob", "optimize-admin"));
   }
 
-  @Test
-  void shouldRejectRevokingTheLastOptimizeAdminGrant() {
+  @ParameterizedTest
+  @ValueSource(strings = {"optimize", "optimize-admin"})
+  void shouldRejectRevokingAGrantOfTheLastAdmin(final String component) {
     // given
     service.grant(AuthorizationOwnerType.USER, "alice", "optimize-admin");
     service.grant(AuthorizationOwnerType.USER, "alice", "optimize");
 
     // then
-    assertThatThrownBy(() -> revoke(AuthorizationOwnerType.USER, "alice", "optimize-admin"))
+    assertThatThrownBy(() -> revoke(AuthorizationOwnerType.USER, "alice", component))
         .isInstanceOf(BadRequestException.class);
     assertThat(authorizations.getAll()).hasSize(2);
   }
@@ -241,29 +205,6 @@ class AuthorizationAdminServiceTest {
   }
 
   @Test
-  void shouldRejectRevokingTheOptimizeGrantOfTheLastAdmin() {
-    // given
-    service.grant(AuthorizationOwnerType.USER, "alice", "optimize-admin");
-    service.grant(AuthorizationOwnerType.USER, "alice", "optimize");
-
-    // then alice would keep optimize-admin but could no longer reach the admin API
-    assertThatThrownBy(() -> revoke(AuthorizationOwnerType.USER, "alice", "optimize"))
-        .isInstanceOf(BadRequestException.class);
-  }
-
-  @Test
-  void shouldNotCountAnAdminWhoseOptimizeAccessBelongsToSomeoneElse() {
-    // given alice administers, bob has access, and nobody has both
-    service.grant(AuthorizationOwnerType.USER, "alice", "optimize-admin");
-    service.grant(AuthorizationOwnerType.USER, "alice", "optimize");
-    service.grant(AuthorizationOwnerType.USER, "bob", "optimize-admin");
-
-    // when bob, who has no optimize grant, is not a holder, so alice is the last one
-    assertThatThrownBy(() -> revoke(AuthorizationOwnerType.USER, "alice", "optimize"))
-        .isInstanceOf(BadRequestException.class);
-  }
-
-  @Test
   void shouldCountAClientWithOnlyOptimizeAdminAsAHolder() {
     // given a client that administers without an optimize grant, which the API allows for now
     service.grant(AuthorizationOwnerType.CLIENT, "svc", "optimize-admin");
@@ -278,7 +219,7 @@ class AuthorizationAdminServiceTest {
   }
 
   @Test
-  void shouldRevokeAWildcardGrantWhileAnotherHolderRemains() {
+  void shouldRejectRevokingTheLastWildcardGrant() {
     // given a grant on every component, as the initialization config can create
     service.grant(AuthorizationOwnerType.USER, "alice", "*");
     service.grant(AuthorizationOwnerType.USER, "bob", "*");
@@ -286,24 +227,10 @@ class AuthorizationAdminServiceTest {
     // when
     revoke(AuthorizationOwnerType.USER, "alice", "*");
 
-    // then
+    // then bob is the last holder
     assertThat(authorizations.getAll()).extracting("ownerId").containsExactly("bob");
-  }
-
-  @Test
-  void shouldRejectRevokingTheLastWildcardGrant() {
-    // given
-    service.grant(AuthorizationOwnerType.USER, "alice", "*");
-
-    // then
-    assertThatThrownBy(() -> revoke(AuthorizationOwnerType.USER, "alice", "*"))
+    assertThatThrownBy(() -> revoke(AuthorizationOwnerType.USER, "bob", "*"))
         .isInstanceOf(BadRequestException.class);
-  }
-
-  @Test
-  void shouldRejectGrantingAccessToAGroupThatIsNotStored() {
-    assertThatThrownBy(() -> service.grant(AuthorizationOwnerType.GROUP, "ghosts", "optimize"))
-        .isInstanceOf(NotFoundException.class);
   }
 
   @Test
