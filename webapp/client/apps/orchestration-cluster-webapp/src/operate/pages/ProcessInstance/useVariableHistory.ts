@@ -86,6 +86,7 @@ function useVariableHistory(variableKey: string) {
 	const shouldShowMarkerAtBoundary = displayedOrder === 'ASC' || !displayedHasNextPage;
 	const isShowingPreviousOrderTemporarily = isPreviousOrder && !history.isError;
 	const hasGap =
+		items.length > 0 &&
 		!history.isPlaceholderData &&
 		!isShowingPreviousOrderTemporarily &&
 		shouldShowMarkerAtBoundary &&
