@@ -85,7 +85,13 @@ function useVariableHistory(variableKey: string) {
 	const markerHasNextPage = hasElementFilter ? unfilteredHistory.hasNextPage : history.hasNextPage;
 	const markerItems = useMemo(() => markerData?.pages.flatMap((page) => page.items) ?? [], [markerData]);
 	const lastPage = data?.pages.at(-1);
-	const oldestItem = isPreviousOrder ? undefined : order === 'ASC' ? markerItems[0] : markerHasNextPage ? undefined : markerItems.at(-1);
+	const oldestItem = isPreviousOrder
+		? undefined
+		: order === 'ASC'
+			? markerItems[0]
+			: markerHasNextPage
+				? undefined
+				: markerItems.at(-1);
 	const hasGap = !isPreviousOrder && !history.isPlaceholderData && oldestItem?.operationType === 'UPDATE';
 	const displayedHasNextPage = displayedQuery.hasNextPage ?? false;
 	const nextPageCursor = displayedHasNextPage ? (lastPage?.page.endCursor ?? null) : null;
