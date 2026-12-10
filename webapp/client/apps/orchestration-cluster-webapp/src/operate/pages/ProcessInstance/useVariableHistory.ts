@@ -18,7 +18,11 @@ import {getClientConfig} from '#/shared/config/getClientConfig';
 import {useProcessInstancePage} from './useProcessInstancePage';
 import {variableQuery} from './variables.queries';
 import {POLLING_INTERVAL_MS} from './processInstance.queries';
-import {variableHistoryQuery, variableScopeElementInstanceQuery} from './variableHistory.queries';
+import {
+	variableHistoryOldestItemQuery,
+	variableHistoryQuery,
+	variableScopeElementInstanceQuery,
+} from './variableHistory.queries';
 import {useVariableHistoryContext} from './useVariableHistoryContext';
 import {getGapReason} from './getGapReason';
 
@@ -53,14 +57,8 @@ function useVariableHistory(variableKey: string) {
 	const history = useInfiniteQuery(
 		variableHistoryQuery({processInstanceKey: processInstanceId, variableKey, elementFilter, order, isPolling}),
 	);
-	const unfilteredHistory = useInfiniteQuery({
-		...variableHistoryQuery({
-			processInstanceKey: processInstanceId,
-			variableKey,
-			elementFilter: {},
-			order,
-			isPolling,
-		}),
+	const oldestUnfilteredItem = useQuery({
+		...variableHistoryOldestItemQuery({processInstanceKey: processInstanceId, variableKey, isPolling}),
 		enabled: hasElementFilter,
 	});
 	const oppositeOrder = order === 'DESC' ? 'ASC' : 'DESC';
@@ -81,19 +79,17 @@ function useVariableHistory(variableKey: string) {
 	const displayedQuery = isPreviousOrder ? previousOrder : history;
 	const displayedOrder = isPreviousOrder ? oppositeOrder : order;
 	const items = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
-	const markerData = hasElementFilter ? unfilteredHistory.data : history.data;
-	const markerHasNextPage = hasElementFilter ? unfilteredHistory.hasNextPage : history.hasNextPage;
-	const markerItems = useMemo(() => markerData?.pages.flatMap((page) => page.items) ?? [], [markerData]);
 	const lastPage = data?.pages.at(-1);
-	const oldestItem = isPreviousOrder
-		? undefined
-		: order === 'ASC'
-			? markerItems[0]
-			: markerHasNextPage
-				? undefined
-				: markerItems.at(-1);
-	const hasGap = !isPreviousOrder && !history.isPlaceholderData && oldestItem?.operationType === 'UPDATE';
 	const displayedHasNextPage = displayedQuery.hasNextPage ?? false;
+	const oldestDisplayedItem = displayedOrder === 'ASC' ? items[0] : items.at(-1);
+	const oldestItem = hasElementFilter ? (oldestUnfilteredItem.data ?? undefined) : oldestDisplayedItem;
+	const shouldShowMarkerAtBoundary = displayedOrder === 'ASC' || !displayedHasNextPage;
+	const isShowingPreviousOrderTemporarily = isPreviousOrder && !history.isError;
+	const hasGap =
+		!history.isPlaceholderData &&
+		!isShowingPreviousOrderTemporarily &&
+		shouldShowMarkerAtBoundary &&
+		oldestItem?.operationType === 'UPDATE';
 	const nextPageCursor = displayedHasNextPage ? (lastPage?.page.endCursor ?? null) : null;
 	const isSortPending = (isPreviousOrder || history.isPlaceholderData) && (!history.isError || history.isFetching);
 	const totalItems = lastPage?.page.totalItems ?? 0;
